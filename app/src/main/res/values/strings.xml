@@ -1,30 +1,29 @@
-<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">نووا آی‌پی‌تی‌وی</string>
-
-    <!-- رشته‌های قبلی LocaleFormatter از مراحل پیشین را اینجا حفظ کنید -->
-
-    <!-- پیش‌نمایش اجزا -->
-    <string name="preview_title">پیش‌نمایش اجزای رابط کاربری نووا</string>
-    <string name="preview_subtitle">برای آزمایش حالت‌های فوکوس و کلیک از کنترل یا لمس استفاده کنید</string>
-    <string name="preview_last_action">انتخاب‌شده: %1$s</string>
-    <string name="preview_none_selected">هنوز موردی انتخاب نشده است</string>
-
-    <!-- دکمه‌ها و کاشی‌های صفحه اصلی -->
-    <string name="action_add_playlist">افزودن فهرست پخش</string>
-    <string name="tile_live_stream">پخش زنده</string>
-    <string name="tile_sports">ورزش</string>
-    <string name="tile_movies_series">فیلم و سریال</string>
-    <string name="tile_tv_guide">راهنمای تلویزیون</string>
-
-    <!-- نوار ناوبری -->
-    <string name="nav_search">جستجو</string>
-    <string name="nav_live_tv">تلویزیون زنده</string>
-    <string name="nav_tv_guide">راهنمای برنامه</string>
-    <string name="nav_history">تاریخچه</string>
-    <string name="nav_settings">تنظیمات</string>
-    <string name="nav_power">خروج</string>
-
-    <!-- وضعیت -->
-    <string name="status_connected">متصل</string>
+<string name="app_name">Nova IPTV</string>
+<!--  LocaleFormatter  -->
+<string name="account_status_expired">Expired</string>
+<plurals name="days_left">
+<item quantity="one">%1$s day left</item>
+<item quantity="other">%1$s days left</item>
+</plurals>
+<!--  Component preview  -->
+<string name="preview_title">Nova UI Component Preview</string>
+<string name="preview_subtitle">Use D-pad or touch to test focus and click states</string>
+<string name="preview_last_action">Selected: %1$s</string>
+<string name="preview_none_selected">Nothing selected yet</string>
+<!--  Actions & Home tiles  -->
+<string name="action_add_playlist">Add Playlist</string>
+<string name="tile_live_stream">Live stream</string>
+<string name="tile_sports">Sports</string>
+<string name="tile_movies_series">Movies & Series</string>
+<string name="tile_tv_guide">TV Guide</string>
+<!--  Navigation rail  -->
+<string name="nav_search">Search</string>
+<string name="nav_live_tv">Live TV</string>
+<string name="nav_tv_guide">TV Guide</string>
+<string name="nav_history">History</string>
+<string name="nav_settings">Settings</string>
+<string name="nav_power">Exit</string>
+<!--  Status  -->
+<string name="status_connected">Connected</string>
 </resources>
