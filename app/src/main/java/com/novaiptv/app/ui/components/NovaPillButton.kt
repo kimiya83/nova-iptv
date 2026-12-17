@@ -21,6 +21,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.novaiptv.app.ui.theme.NovaCyanBright
+import com.novaiptv.app.ui.theme.NovaPillBorder
 import com.novaiptv.app.ui.theme.NovaSurfacePill
 import com.novaiptv.app.ui.theme.NovaTextPrimary
 
@@ -31,7 +32,7 @@ fun NovaPillButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    iconSize: Dp = 20.dp,
+    iconSize: Dp = 22.dp,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() }
 ) {
     val isFocused by interactionSource.collectIsFocusedAsState()
@@ -44,6 +45,7 @@ fun NovaPillButton(
                 shape = CircleShape,
                 enabled = enabled,
                 unfocusedContainerColor = NovaSurfacePill,
+                unfocusedBorderColor = NovaPillBorder,
                 onClick = onClick
             )
             .padding(horizontal = 20.dp, vertical = 10.dp),
