@@ -24,6 +24,8 @@
 
     <!-- نوار ناوبری -->
     <string name="nav_search">جستجو</string>
+    <string name="nav_live">زنده</string>
+    <string name="nav_list">فهرست</string>
     <string name="nav_live_tv">تلویزیون زنده</string>
     <string name="nav_tv_guide">راهنمای برنامه</string>
     <string name="nav_history">تاریخچه</string>
@@ -32,4 +34,8 @@
 
     <!-- وضعیت -->
     <string name="status_connected">متصل</string>
+
+    <!-- صفحه اصلی -->
+    <string name="home_expiration">انقضا: %1$s</string>
+    <string name="home_ip">آی‌پی: %1$s</string>
 </resources>
