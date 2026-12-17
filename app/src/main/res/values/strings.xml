@@ -1,54 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">نوا آی‌پی‌تی‌وی</string>
-    <string name="hello_message">سلام، نوا آی‌پی‌تی‌وی!</string>
+    <string name="app_name">نووا آی‌پی‌تی‌وی</string>
 
-    <!-- Language -->
-    <string name="language_label">زبان</string>
-    <string name="language_english">English</string>
-    <string name="language_persian">فارسی</string>
-    <string name="change_language">تغییر زبان</string>
+    <!-- رشته‌های قبلی LocaleFormatter از مراحل پیشین را اینجا حفظ کنید -->
 
-    <!-- Home Header & Actions -->
-    <string name="home_title">خانه</string>
-    <string name="home_greeting">خوش آمدید</string>
-    <string name="home_search">جستجو</string>
-    <string name="home_settings">تنظیمات</string>
-    <string name="home_refresh">به‌روزرسانی</string>
+    <!-- پیش‌نمایش اجزا -->
+    <string name="preview_title">پیش‌نمایش اجزای رابط کاربری نووا</string>
+    <string name="preview_subtitle">برای آزمایش حالت‌های فوکوس و کلیک از کنترل یا لمس استفاده کنید</string>
+    <string name="preview_last_action">انتخاب‌شده: %1$s</string>
+    <string name="preview_none_selected">هنوز موردی انتخاب نشده است</string>
 
-    <!-- Home Navigation Categories -->
-    <string name="nav_live_tv">پخش زنده</string>
-    <string name="nav_movies">فیلم‌ها</string>
-    <string name="nav_series">سریال‌ها</string>
-    <string name="nav_favorites">علاقه‌مندی‌ها</string>
-    <string name="nav_epg">جدول پخش</string>
-    <string name="nav_catchup">بازپخش</string>
-    <string name="nav_playlists">لیست‌های پخش</string>
+    <!-- دکمه‌ها و کاشی‌های صفحه اصلی -->
+    <string name="action_add_playlist">افزودن فهرست پخش</string>
+    <string name="tile_live_stream">پخش زنده</string>
+    <string name="tile_sports">ورزش</string>
+    <string name="tile_movies_series">فیلم و سریال</string>
+    <string name="tile_tv_guide">راهنمای تلویزیون</string>
 
-    <!-- Home Sections -->
-    <string name="section_continue_watching">ادامه تماشا</string>
-    <string name="section_recently_added">تازه‌اضافه‌شده‌ها</string>
-    <string name="section_featured_channels">شبکه‌های برگزیده</string>
-    <string name="action_add_playlist">افزودن لیست پخش</string>
-    <string name="action_watch_now">تماشا کنید</string>
-    <string name="action_see_all">مشاهده همه</string>
+    <!-- نوار ناوبری -->
+    <string name="nav_search">جستجو</string>
+    <string name="nav_live_tv">تلویزیون زنده</string>
+    <string name="nav_tv_guide">راهنمای برنامه</string>
+    <string name="nav_history">تاریخچه</string>
+    <string name="nav_settings">تنظیمات</string>
+    <string name="nav_power">خروج</string>
 
-    <!-- Account & Playlist Status -->
-    <string name="account_status_title">اشتراک</string>
-    <string name="account_status_active">فعال</string>
-    <string name="account_status_expired">منقضی شده</string>
-    <string name="account_expires_on">انقضا در %1$s</string>
-    <string name="account_last_updated">به‌روزرسانی %1$s</string>
-    <string name="account_channels_count">%1$s شبکه</string>
-    <string name="account_movies_count">%1$s فیلم</string>
-    <string name="account_series_count">%1$s سریال</string>
-    <string name="account_connections">اتصالات: %1$s از %2$s</string>
-    <string name="empty_playlist_title">هیچ لیست پخشی متصل نیست</string>
-    <string name="empty_playlist_subtitle">برای شروع تماشا، یک لیست پخش Xtream Codes یا M3U اضافه کنید.</string>
-
-    <!-- Plurals -->
-    <plurals name="days_left">
-        <item quantity="one">%1$s روز باقی‌مانده</item>
-        <item quantity="other">%1$s روز باقی‌مانده</item>
-    </plurals>
+    <!-- وضعیت -->
+    <string name="status_connected">متصل</string>
 </resources>
