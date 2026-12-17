@@ -23,10 +23,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.novaiptv.app.ui.theme.NovaCyan
 import com.novaiptv.app.ui.theme.NovaCyanBright
-import com.novaiptv.app.ui.theme.NovaSurfacePill
 import com.novaiptv.app.ui.theme.NovaTextPrimary
-import com.novaiptv.app.ui.theme.NovaTextSecondary
 
 @Composable
 fun NovaIconButton(
@@ -36,7 +35,7 @@ fun NovaIconButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     showLabel: Boolean = true,
-    iconSize: Dp = 24.dp,
+    iconSize: Dp = 28.dp,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() }
 ) {
     val isFocused by interactionSource.collectIsFocusedAsState()
@@ -49,7 +48,6 @@ fun NovaIconButton(
                 interactionSource = interactionSource,
                 shape = buttonShape,
                 enabled = enabled,
-                unfocusedContainerColor = NovaSurfacePill,
                 onClick = onClick
             )
             .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -59,7 +57,7 @@ fun NovaIconButton(
         Icon(
             imageVector = icon,
             contentDescription = if (showLabel) null else label,
-            tint = if (isFocused) NovaCyanBright else NovaTextSecondary,
+            tint = if (isFocused) NovaCyanBright else NovaCyan,
             modifier = Modifier.size(iconSize)
         )
         if (showLabel) {
@@ -67,7 +65,7 @@ fun NovaIconButton(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
-                color = if (isFocused) NovaTextPrimary else NovaTextSecondary,
+                color = NovaTextPrimary,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
