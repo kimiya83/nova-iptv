@@ -1,29 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-<string name="app_name">نووا آی‌پی‌تی‌وی</string>
-<!--  LocaleFormatter  -->
-<string name="account_status_expired">منقضی‌شده</string>
-<plurals name="days_left">
-<item quantity="one">%1$s روز باقی‌مانده</item>
-<item quantity="other">%1$s روز باقی‌مانده</item>
-</plurals>
-<!--  پیش‌نمایش اجزا  -->
-<string name="preview_title">پیش‌نمایش اجزای رابط کاربری نووا</string>
-<string name="preview_subtitle">برای آزمایش حالت‌های فوکوس و کلیک از کنترل یا لمس استفاده کنید</string>
-<string name="preview_last_action">انتخاب‌شده: %1$s</string>
-<string name="preview_none_selected">هنوز موردی انتخاب نشده است</string>
-<!--  دکمه‌ها و کاشی‌های صفحه اصلی  -->
-<string name="action_add_playlist">افزودن فهرست پخش</string>
-<string name="tile_live_stream">پخش زنده</string>
-<string name="tile_sports">ورزش</string>
-<string name="tile_movies_series">فیلم و سریال</string>
-<string name="tile_tv_guide">راهنمای تلویزیون</string>
-<!--  نوار ناوبری  -->
-<string name="nav_search">جستجو</string>
-<string name="nav_live_tv">تلویزیون زنده</string>
-<string name="nav_tv_guide">راهنمای برنامه</string>
-<string name="nav_history">تاریخچه</string>
-<string name="nav_settings">تنظیمات</string>
-<string name="nav_power">خروج</string>
-<!--  وضعیت  -->
-<string name="status_connected">متصل</string>
+    <string name="app_name">نووا آی‌پی‌تی‌وی</string>
+
+    <!-- LocaleFormatter -->
+    <string name="account_status_expired">منقضی‌شده</string>
+    <plurals name="days_left">
+        <item quantity="one">%1$s روز باقی‌مانده</item>
+        <item quantity="other">%1$s روز باقی‌مانده</item>
+    </plurals>
+
+    <!-- پیش‌نمایش اجزا -->
+    <string name="preview_title">پیش‌نمایش اجزای رابط کاربری نووا</string>
+    <string name="preview_subtitle">برای آزمایش حالت‌های فوکوس و کلیک از کنترل یا لمس استفاده کنید</string>
+    <string name="preview_last_action">انتخاب‌شده: %1$s</string>
+    <string name="preview_none_selected">هنوز موردی انتخاب نشده است</string>
+
+    <!-- دکمه‌ها و کاشی‌های صفحه اصلی -->
+    <string name="action_add_playlist">افزودن فهرست پخش</string>
+    <string name="tile_live_stream">پخش زنده</string>
+    <string name="tile_sports">ورزش</string>
+    <string name="tile_movies_series">فیلم و سریال</string>
+    <string name="tile_tv_guide">راهنمای تلویزیون</string>
+
+    <!-- نوار ناوبری -->
+    <string name="nav_search">جستجو</string>
+    <string name="nav_live_tv">تلویزیون زنده</string>
+    <string name="nav_tv_guide">راهنمای برنامه</string>
+    <string name="nav_history">تاریخچه</string>
+    <string name="nav_settings">تنظیمات</string>
+    <string name="nav_power">خروج</string>
+
+    <!-- وضعیت -->
+    <string name="status_connected">متصل</string>
 </resources>
