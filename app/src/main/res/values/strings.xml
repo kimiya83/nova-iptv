@@ -1,54 +1,54 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">NOVA IPTV</string>
-    <string name="hello_message">Hello, NOVA IPTV!</string>
+    <string name="app_name">نوا آی‌پی‌تی‌وی</string>
+    <string name="hello_message">سلام، نوا آی‌پی‌تی‌وی!</string>
 
     <!-- Language -->
-    <string name="language_label">Language</string>
+    <string name="language_label">زبان</string>
     <string name="language_english">English</string>
     <string name="language_persian">فارسی</string>
-    <string name="change_language">Change language</string>
+    <string name="change_language">تغییر زبان</string>
 
     <!-- Home Header & Actions -->
-    <string name="home_title">Home</string>
-    <string name="home_greeting">Welcome back</string>
-    <string name="home_search">Search</string>
-    <string name="home_settings">Settings</string>
-    <string name="home_refresh">Refresh</string>
+    <string name="home_title">خانه</string>
+    <string name="home_greeting">خوش آمدید</string>
+    <string name="home_search">جستجو</string>
+    <string name="home_settings">تنظیمات</string>
+    <string name="home_refresh">به‌روزرسانی</string>
 
     <!-- Home Navigation Categories -->
-    <string name="nav_live_tv">Live TV</string>
-    <string name="nav_movies">Movies</string>
-    <string name="nav_series">Series</string>
-    <string name="nav_favorites">Favorites</string>
-    <string name="nav_epg">TV Guide</string>
-    <string name="nav_catchup">Catch Up</string>
-    <string name="nav_playlists">Playlists</string>
+    <string name="nav_live_tv">پخش زنده</string>
+    <string name="nav_movies">فیلم‌ها</string>
+    <string name="nav_series">سریال‌ها</string>
+    <string name="nav_favorites">علاقه‌مندی‌ها</string>
+    <string name="nav_epg">جدول پخش</string>
+    <string name="nav_catchup">بازپخش</string>
+    <string name="nav_playlists">لیست‌های پخش</string>
 
     <!-- Home Sections -->
-    <string name="section_continue_watching">Continue Watching</string>
-    <string name="section_recently_added">Recently Added</string>
-    <string name="section_featured_channels">Featured Channels</string>
-    <string name="action_add_playlist">Add Playlist</string>
-    <string name="action_watch_now">Watch Now</string>
-    <string name="action_see_all">See All</string>
+    <string name="section_continue_watching">ادامه تماشا</string>
+    <string name="section_recently_added">تازه‌اضافه‌شده‌ها</string>
+    <string name="section_featured_channels">شبکه‌های برگزیده</string>
+    <string name="action_add_playlist">افزودن لیست پخش</string>
+    <string name="action_watch_now">تماشا کنید</string>
+    <string name="action_see_all">مشاهده همه</string>
 
     <!-- Account & Playlist Status -->
-    <string name="account_status_title">Subscription</string>
-    <string name="account_status_active">Active</string>
-    <string name="account_status_expired">Expired</string>
-    <string name="account_expires_on">Expires on %1$s</string>
-    <string name="account_last_updated">Updated %1$s</string>
-    <string name="account_channels_count">%1$s channels</string>
-    <string name="account_movies_count">%1$s movies</string>
-    <string name="account_series_count">%1$s series</string>
-    <string name="account_connections">Connections: %1$s / %2$s</string>
-    <string name="empty_playlist_title">No playlist connected</string>
-    <string name="empty_playlist_subtitle">Add an Xtream Codes or M3U playlist to start watching.</string>
+    <string name="account_status_title">اشتراک</string>
+    <string name="account_status_active">فعال</string>
+    <string name="account_status_expired">منقضی شده</string>
+    <string name="account_expires_on">انقضا در %1$s</string>
+    <string name="account_last_updated">به‌روزرسانی %1$s</string>
+    <string name="account_channels_count">%1$s شبکه</string>
+    <string name="account_movies_count">%1$s فیلم</string>
+    <string name="account_series_count">%1$s سریال</string>
+    <string name="account_connections">اتصالات: %1$s از %2$s</string>
+    <string name="empty_playlist_title">هیچ لیست پخشی متصل نیست</string>
+    <string name="empty_playlist_subtitle">برای شروع تماشا، یک لیست پخش Xtream Codes یا M3U اضافه کنید.</string>
 
     <!-- Plurals -->
     <plurals name="days_left">
-        <item quantity="one">%1$s day left</item>
-        <item quantity="other">%1$s days left</item>
+        <item quantity="one">%1$s روز باقی‌مانده</item>
+        <item quantity="other">%1$s روز باقی‌مانده</item>
     </plurals>
 </resources>
