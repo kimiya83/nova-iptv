@@ -18,9 +18,9 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.OndemandVideo
+import androidx.compose.material.icons.outlined.LiveTv
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -64,13 +64,13 @@ class MainActivity : AppCompatActivity() {
 private fun ComponentPreviewScreen() {
     val addPlaylistLabel = stringResource(R.string.action_add_playlist)
     val liveStreamLabel = stringResource(R.string.tile_live_stream)
-    val tvGuideLabel = stringResource(R.string.nav_tv_guide)
+    val searchLabel = stringResource(R.string.nav_search)
 
     var lastSelectedLabel by remember { mutableStateOf<String?>(null) }
     val initialTileFocus = remember { FocusRequester() }
 
     LaunchedEffect(Unit) {
-        initialTileFocus.requestFocus()
+        runCatching { initialTileFocus.requestFocus() }
     }
 
     Box(
@@ -119,16 +119,16 @@ private fun ComponentPreviewScreen() {
                 )
 
                 NovaTile(
-                    icon = Icons.Outlined.OndemandVideo,
+                    icon = Icons.Outlined.LiveTv,
                     label = liveStreamLabel,
                     onClick = { lastSelectedLabel = liveStreamLabel },
                     modifier = Modifier.focusRequester(initialTileFocus)
                 )
 
                 NovaIconButton(
-                    icon = Icons.AutoMirrored.Outlined.FormatListBulleted,
-                    label = tvGuideLabel,
-                    onClick = { lastSelectedLabel = tvGuideLabel }
+                    icon = Icons.Outlined.Search,
+                    label = searchLabel,
+                    onClick = { lastSelectedLabel = searchLabel }
                 )
             }
 
