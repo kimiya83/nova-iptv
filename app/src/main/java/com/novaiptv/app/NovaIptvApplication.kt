@@ -1,7 +1,7 @@
-package com.novaiptv
+package com.novaiptv.app
 
 import android.app.Application
-import com.novaiptv.localization.LanguageManager
+import com.novaiptv.app.localization.LanguageManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
