@@ -8,132 +8,92 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.material3.ripple
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import com.novaiptv.app.ui.theme.NovaBorderSubtle
 import com.novaiptv.app.ui.theme.NovaCyan
-import com.novaiptv.app.ui.theme.NovaGlowCyan
-import com.novaiptv.app.ui.theme.NovaSurface
+import com.novaiptv.app.ui.theme.NovaCyanBright
 import com.novaiptv.app.ui.theme.NovaSurfaceFocused
-import kotlin.math.max
 
-private const val FOCUS_ANIM_DURATION_MS = 150
-private const val FOCUS_SCALE = 1.08f
+private const val FocusedScale = 1.08f
+private const val AnimationMillis = 160
 
-@Composable
+/**
+ * TV focus style shared by every focusable Nova item:
+ * cyan border + soft glow + scale-up (1.08). Supports D-pad focus and touch click.
+ * Unfocused items are transparent by default (like the home screen design).
+ */
 fun Modifier.novaFocusSurface(
     interactionSource: MutableInteractionSource,
     shape: Shape,
-    onClick: () -> Unit,
     enabled: Boolean = true,
-    unfocusedContainerColor: Color = NovaSurface,
+    unfocusedContainerColor: Color = Color.Transparent,
+    unfocusedBorderColor: Color = Color.Transparent,
     focusedContainerColor: Color = NovaSurfaceFocused,
-    focusedBorderWidth: Dp = 2.dp,
-    unfocusedBorderWidth: Dp = 1.dp,
-    focusScale: Float = FOCUS_SCALE
-): Modifier {
+    onClick: () -> Unit
+): Modifier = composed {
     val isFocused by interactionSource.collectIsFocusedAsState()
 
     val scale by animateFloatAsState(
-        targetValue = if (isFocused) focusScale else 1f,
-        animationSpec = tween(durationMillis = FOCUS_ANIM_DURATION_MS),
+        targetValue = if (isFocused) FocusedScale else 1f,
+        animationSpec = tween(AnimationMillis),
         label = "novaFocusScale"
     )
-    val glowAlpha by animateFloatAsState(
+    val glow by animateFloatAsState(
         targetValue = if (isFocused) 1f else 0f,
-        animationSpec = tween(durationMillis = FOCUS_ANIM_DURATION_MS),
+        animationSpec = tween(AnimationMillis),
         label = "novaFocusGlow"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (isFocused) NovaCyanBright else unfocusedBorderColor,
+        animationSpec = tween(AnimationMillis),
+        label = "novaFocusBorder"
     )
     val containerColor by animateColorAsState(
         targetValue = if (isFocused) focusedContainerColor else unfocusedContainerColor,
-        animationSpec = tween(durationMillis = FOCUS_ANIM_DURATION_MS),
+        animationSpec = tween(AnimationMillis),
         label = "novaFocusContainer"
     )
-    val borderColor by animateColorAsState(
-        targetValue = if (isFocused) NovaCyan else NovaBorderSubtle,
-        animationSpec = tween(durationMillis = FOCUS_ANIM_DURATION_MS),
-        label = "novaFocusBorder"
-    )
 
-    val borderWidth = if (isFocused) focusedBorderWidth else unfocusedBorderWidth
-
-    return this
+    this
+        .alpha(if (enabled) 1f else 0.4f)
         .zIndex(if (isFocused) 1f else 0f)
         .graphicsLayer {
             scaleX = scale
             scaleY = scale
         }
         .drawBehind {
-            if (glowAlpha > 0.01f) {
+            if (glow > 0.01f) {
                 val outline = shape.createOutline(size, layoutDirection, this)
-                val baseCornerRadius = when (outline) {
-                    is Outline.Rounded -> outline.roundRect.topLeftCornerRadius
-                    else -> CornerRadius.Zero
-                }
-                val glowLayers = listOf(
-                    4.dp.toPx() to 0.28f,
-                    8.dp.toPx() to 0.16f,
-                    14.dp.toPx() to 0.08f,
-                    20.dp.toPx() to 0.04f
-                )
-                glowLayers.forEach { (spread, alpha) ->
-                    val halfSpread = spread / 2f
-                    drawRoundRect(
-                        color = NovaGlowCyan.copy(alpha = alpha * glowAlpha),
-                        topLeft = Offset(-halfSpread, -halfSpread),
-                        size = Size(size.width + spread, size.height + spread),
-                        cornerRadius = CornerRadius(
-                            baseCornerRadius.x + halfSpread,
-                            baseCornerRadius.y + halfSpread
-                        ),
-                        style = Stroke(width = spread)
+                for (layer in 4 downTo 1) {
+                    drawOutline(
+                        outline = outline,
+                        color = NovaCyan.copy(alpha = 0.10f * glow),
+                        style = Stroke(width = (layer * 6).dp.toPx())
                     )
                 }
             }
         }
-        .background(color = containerColor, shape = shape)
-        .drawBehind {
-            if (glowAlpha > 0.01f) {
-                val outline = shape.createOutline(size, layoutDirection, this)
-                val baseCornerRadius = when (outline) {
-                    is Outline.Rounded -> outline.roundRect.topLeftCornerRadius
-                    else -> CornerRadius.Zero
-                }
-                drawRoundRect(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            NovaGlowCyan.copy(alpha = 0.16f * glowAlpha),
-                            Color.Transparent
-                        ),
-                        center = center,
-                        radius = max(size.width, size.height) * 0.65f
-                    ),
-                    cornerRadius = baseCornerRadius
-                )
-            }
-        }
-        .border(width = borderWidth, color = borderColor, shape = shape)
         .clip(shape)
+        .background(containerColor)
+        .border(
+            width = if (isFocused) 2.dp else 1.dp,
+            color = borderColor,
+            shape = shape
+        )
         .clickable(
             interactionSource = interactionSource,
-            indication = ripple(color = NovaCyan.copy(alpha = 0.25f)),
+            indication = null,
             enabled = enabled,
             role = Role.Button,
             onClick = onClick
