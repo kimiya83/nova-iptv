@@ -1,55 +1,90 @@
-plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.android")
-    id("org.jetbrains.kotlin.plugin.compose")
-}
+package com.novaiptv.app.localization
 
-android {
-    namespace = "com.novaiptv.app"
-    compileSdk = 34
+import android.content.Context
+import android.os.Build
+import androidx.core.os.ConfigurationCompat
+import com.novaiptv.app.R
+import java.text.DateFormat
+import java.text.NumberFormat
+import java.util.Date
+import java.util.Locale
 
-    defaultConfig {
-        applicationId = "com.novaiptv.app"
-        minSdk = 23
-        targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+object LocaleFormatter {
+
+    fun formatNumber(context: Context, value: Int): String {
+        val locale = getFormattingLocale(context)
+        val formatted = NumberFormat.getIntegerInstance(locale).format(value)
+        return localizeDigits(formatted, locale)
     }
 
-    buildTypes {
-        release {
-            isMinifyEnabled = false
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt")
-            )
+    fun formatNumber(context: Context, value: Long): String {
+        val locale = getFormattingLocale(context)
+        val formatted = NumberFormat.getIntegerInstance(locale).format(value)
+        return localizeDigits(formatted, locale)
+    }
+
+    fun formatDecimal(context: Context, value: Double, maxFractionDigits: Int = 1): String {
+        val locale = getFormattingLocale(context)
+        val formatter = NumberFormat.getNumberInstance(locale).apply {
+            maximumFractionDigits = maxFractionDigits
+        }
+        return localizeDigits(formatter.format(value), locale)
+    }
+
+    fun formatDate(context: Context, epochMillis: Long): String {
+        return formatDate(context, Date(epochMillis))
+    }
+
+    fun formatDate(context: Context, date: Date): String {
+        val locale = getFormattingLocale(context)
+        val formatted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            val uLocale = if (locale.language == "fa") {
+                android.icu.util.ULocale.forLanguageTag("fa-IR-u-ca-persian")
+            } else {
+                android.icu.util.ULocale.forLocale(locale)
+            }
+            android.icu.text.DateFormat.getDateInstance(
+                android.icu.text.DateFormat.MEDIUM,
+                uLocale
+            ).format(date)
+        } else {
+            DateFormat.getDateInstance(DateFormat.MEDIUM, locale).format(date)
+        }
+        return localizeDigits(formatted, locale)
+    }
+
+    fun formatDaysLeft(context: Context, daysLeft: Int): String {
+        if (daysLeft < 0) {
+            return context.getString(R.string.account_status_expired)
+        }
+        val formattedCount = formatNumber(context, daysLeft)
+        return context.resources.getQuantityString(
+            R.plurals.days_left,
+            daysLeft,
+            formattedCount
+        )
+    }
+
+    private fun getFormattingLocale(context: Context): Locale {
+        val activeLocale = ConfigurationCompat.getLocales(context.resources.configuration).get(0)
+            ?: Locale.getDefault()
+        return if (activeLocale.language == "fa") {
+            Locale.forLanguageTag("fa-IR")
+        } else {
+            activeLocale
         }
     }
 
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
+    private fun localizeDigits(input: String, locale: Locale): String {
+        if (locale.language != "fa") return input
+        val builder = StringBuilder(input.length)
+        for (ch in input) {
+            when (ch) {
+                in '0'..'9' -> builder.append(('۰'.code + (ch - '0')).toChar())
+                in '٠'..'٩' -> builder.append(('۰'.code + (ch - '٠')).toChar())
+                else -> builder.append(ch)
+            }
+        }
+        return builder.toString()
     }
-
-    kotlinOptions {
-        jvmTarget = "17"
-    }
-
-    buildFeatures {
-        compose = true
-    }
-}
-
-dependencies {
-    implementation("androidx.core:core-ktx:1.13.1")
-    implementation("androidx.appcompat:appcompat:1.7.0")
-    implementation("androidx.datastore:datastore-preferences:1.1.1")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
-    implementation("androidx.activity:activity-compose:1.9.3")
-    implementation(platform("androidx.compose:compose-bom:2024.09.03"))
-    implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.ui:ui-graphics")
-    implementation("androidx.compose.ui:ui-tooling-preview")
-    implementation("androidx.compose.material3:material3")
-    implementation("androidx.tv:tv-material:1.0.0")
-    debugImplementation("androidx.compose.ui:ui-tooling")
 }
