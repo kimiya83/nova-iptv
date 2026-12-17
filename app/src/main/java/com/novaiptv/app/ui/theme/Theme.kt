@@ -4,30 +4,28 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 
-private val NovaDarkColorScheme = darkColorScheme(
+private val NovaColorScheme = darkColorScheme(
     primary = NovaCyan,
     onPrimary = NovaBackground,
-    primaryContainer = NovaSurfaceFocused,
+    primaryContainer = NovaCyanDim,
     onPrimaryContainer = NovaTextPrimary,
-    secondary = NovaCyanDim,
+    secondary = NovaCyanBright,
     onSecondary = NovaBackground,
     background = NovaBackground,
     onBackground = NovaTextPrimary,
     surface = NovaSurface,
     onSurface = NovaTextPrimary,
-    surfaceVariant = NovaBackgroundElevated,
+    surfaceVariant = NovaSurfacePill,
     onSurfaceVariant = NovaTextSecondary,
-    outline = NovaBorderSubtle,
-    error = NovaError,
-    onError = NovaBackground
+    outline = NovaBorder,
+    outlineVariant = NovaBorderSubtle,
+    error = NovaError
 )
 
 @Composable
-fun NovaIptvTheme(
-    content: @Composable () -> Unit
-) {
+fun NovaIptvTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = NovaDarkColorScheme,
+        colorScheme = NovaColorScheme,
         typography = NovaTypography,
         content = content
     )
