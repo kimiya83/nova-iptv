@@ -47,4 +47,21 @@
     <string name="language_name_english">English</string>
     <string name="language_name_persian">فارسی</string>
     <string name="language_selected">Selected</string>
+
+    <!-- Add Playlist -->
+    <string name="add_playlist_title">Add Playlist</string>
+    <string name="add_playlist_mode_m3u">M3U URL</string>
+    <string name="add_playlist_mode_xtream">Xtream Codes</string>
+    <string name="field_playlist_name">Playlist name</string>
+    <string name="field_m3u_url">M3U URL</string>
+    <string name="field_server_url">Server URL</string>
+    <string name="field_username">Username</string>
+    <string name="field_password">Password</string>
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="password_show">Show password</string>
+    <string name="password_hide">Hide password</string>
+    <string name="error_field_required">This field is required</string>
+    <string name="error_url_invalid">The address must start with http:// or https://</string>
+    <string name="add_playlist_saved">Playlist saved</string>
 </resources>
