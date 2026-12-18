@@ -5,8 +5,8 @@
     <!-- LocaleFormatter -->
     <string name="account_status_expired">منقضی‌شده</string>
     <plurals name="days_left">
-        <item quantity="one">%1$s روز باقی‌مانده</item>
-        <item quantity="other">%1$s روز باقی‌مانده</item>
+        <item quantity="one">%1$s روز باقی مانده</item>
+        <item quantity="other">%1$s روز باقی مانده</item>
     </plurals>
 
     <!-- پیش‌نمایش اجزا -->
@@ -16,7 +16,7 @@
     <string name="preview_none_selected">هنوز موردی انتخاب نشده است</string>
 
     <!-- دکمه‌ها و کاشی‌های صفحه اصلی -->
-    <string name="action_add_playlist">افزودن فهرست پخش</string>
+    <string name="action_add_playlist">افزودن لیست پخش</string>
     <string name="tile_live_stream">پخش زنده</string>
     <string name="tile_sports">ورزش</string>
     <string name="tile_movies_series">فیلم و سریال</string>
@@ -24,8 +24,8 @@
 
     <!-- نوار ناوبری -->
     <string name="nav_search">جستجو</string>
-    <string name="nav_live">زنده</string>
-    <string name="nav_list">فهرست</string>
+    <string name="nav_live">آرشیو</string>
+    <string name="nav_list">لیست‌ها</string>
     <string name="nav_live_tv">تلویزیون زنده</string>
     <string name="nav_tv_guide">راهنمای برنامه</string>
     <string name="nav_history">تاریخچه</string>
@@ -37,7 +37,7 @@
 
     <!-- صفحه اصلی -->
     <string name="home_expiration">انقضا: %1$s</string>
-    <string name="home_ip">آی‌پی: %1$s</string>
+    <string name="home_ip">IP: %1$s</string>
 
     <!-- تنظیمات -->
     <string name="settings_title">تنظیمات</string>
