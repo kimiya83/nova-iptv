@@ -2,24 +2,38 @@ package com.novaiptv.app.player
 
 import android.content.Context
 import android.net.Uri
-import android.util.Log
 import org.videolan.libvlc.LibVLC
 import org.videolan.libvlc.Media
 import org.videolan.libvlc.MediaPlayer
 
 data class PlaySource(val url: String, val label: String)
 
+enum class DecodeMode(
+    val label: String,
+    val hardware: Boolean,
+    val textureView: Boolean
+) {
+    HW("HW", true, false),
+    HW_TEXTURE("HW+Texture", true, true),
+    SW("SW", false, false)
+}
+
 object VlcEngine {
 
-    private const val TAG = "NOVA_VLC"
+    private const val PREFS = "player_prefs"
+    private const val KEY_MODE = "decode_mode"
 
     private var libVlc: LibVLC? = null
     private var player: MediaPlayer? = null
 
     private val options = arrayListOf(
-        "-vvv",
-        "--network-caching=3000",
-        "--live-caching=3000",
+        "--network-caching=1200",
+        "--live-caching=1200",
+        "--file-caching=1000",
+        "--clock-jitter=0",
+        "--clock-synchro=0",
+        "--drop-late-frames",
+        "--avcodec-hw=any",
         "--http-reconnect",
         "--rtsp-tcp",
         "--no-stats",
@@ -34,13 +48,25 @@ object VlcEngine {
     fun player(context: Context): MediaPlayer =
         player ?: MediaPlayer(lib(context)).also { player = it }
 
-    fun play(context: Context, url: String, hardware: Boolean = true) {
+    fun mode(context: Context): DecodeMode {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val all = DecodeMode.values()
+        val i = prefs.getInt(KEY_MODE, 0)
+        return if (i in all.indices) all[i] else DecodeMode.HW
+    }
+
+    fun setMode(context: Context, mode: DecodeMode) {
+        context.applicationContext
+            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putInt(KEY_MODE, mode.ordinal)
+            .apply()
+    }
+
+    fun play(context: Context, url: String) {
         val p = player(context)
-        val media = Media(lib(context), Uri.parse(url)).apply {
-            setHWDecoderEnabled(hardware, false)
-            addOption(":http-user-agent=VLC/3.0.20 LibVLC/3.0.20")
-        }
-        Log.d(TAG, "play hw=$hardware url=$url")
+        val media = Media(lib(context), Uri.parse(url))
+        media.setHWDecoderEnabled(mode(context).hardware, false)
         p.media = media
         media.release()
         p.play()
