@@ -24,8 +24,8 @@
 
     <!-- Navigation rail -->
     <string name="nav_search">Search</string>
-    <string name="nav_live">Live</string>
-    <string name="nav_list">List</string>
+    <string name="nav_live">Archive</string>
+    <string name="nav_list">Lists</string>
     <string name="nav_live_tv">Live TV</string>
     <string name="nav_tv_guide">TV Guide</string>
     <string name="nav_history">History</string>
