@@ -41,6 +41,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -70,6 +71,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.novaiptv.app.R
+import com.novaiptv.app.data.Playlist
+import com.novaiptv.app.data.PlaylistRepository
+import com.novaiptv.app.data.PlaylistType
 import com.novaiptv.app.ui.components.NovaPillButton
 import com.novaiptv.app.ui.theme.NovaBackground
 import com.novaiptv.app.ui.theme.NovaBackgroundElevated
@@ -77,6 +81,8 @@ import com.novaiptv.app.ui.theme.NovaError
 import com.novaiptv.app.ui.theme.NovaIptvTheme
 import com.novaiptv.app.ui.theme.NovaTextPrimary
 import com.novaiptv.app.ui.theme.NovaTextSecondary
+import kotlinx.coroutines.launch
+import java.util.UUID
 
 private val NeonCyanAccent = Color(0xFF00D2EC)
 
@@ -95,9 +101,14 @@ fun AddPlaylistScreen(
     onBackClick: () -> Unit,
     onPlaylistSaved: () -> Unit,
     modifier: Modifier = Modifier,
-    initialMode: PlaylistMode = PlaylistMode.M3U
+    initialMode: PlaylistMode = PlaylistMode.M3U,
+    playlistRepository: PlaylistRepository? = null
 ) {
     val context = LocalContext.current
+    val repository = playlistRepository ?: remember(context) {
+        PlaylistRepository(context.applicationContext)
+    }
+    val coroutineScope = rememberCoroutineScope()
     val keyboardController = LocalSoftwareKeyboardController.current
     val scrollState = rememberScrollState()
 
@@ -109,6 +120,7 @@ fun AddPlaylistScreen(
     // Keep password in plain remember so it is never persisted in saved state.
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
+    var isSaving by remember { mutableStateOf(false) }
 
     var nameError by remember { mutableStateOf<ValidationError?>(null) }
     var m3uUrlError by remember { mutableStateOf<ValidationError?>(null) }
@@ -139,6 +151,30 @@ fun AddPlaylistScreen(
         passwordError = null
     }
 
+    fun persistPlaylist(playlist: Playlist) {
+        if (isSaving) return
+        isSaving = true
+        coroutineScope.launch {
+            runCatching {
+                repository.savePlaylist(playlist)
+            }.onSuccess {
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.add_playlist_saved),
+                    Toast.LENGTH_SHORT
+                ).show()
+                onPlaylistSaved()
+            }.onFailure {
+                isSaving = false
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.error_save_playlist),
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+
     fun handleSave() {
         keyboardController?.hide()
         when (mode) {
@@ -155,13 +191,14 @@ fun AddPlaylistScreen(
                     nextNameError != null -> runCatching { nameFocus.requestFocus() }
                     nextM3uUrlError != null -> runCatching { m3uUrlFocus.requestFocus() }
                     else -> {
-                        // TODO: Save M3U playlist via repository when data layer is implemented.
-                        Toast.makeText(
-                            context,
-                            context.getString(R.string.add_playlist_saved),
-                            Toast.LENGTH_SHORT
-                        ).show()
-                        onPlaylistSaved()
+                        persistPlaylist(
+                            Playlist(
+                                id = UUID.randomUUID().toString(),
+                                name = playlistName.trim(),
+                                type = PlaylistType.M3U,
+                                m3uUrl = m3uUrl.trim()
+                            )
+                        )
                     }
                 }
             }
@@ -182,13 +219,16 @@ fun AddPlaylistScreen(
                     nextUsernameError != null -> runCatching { usernameFocus.requestFocus() }
                     nextPasswordError != null -> runCatching { passwordFocus.requestFocus() }
                     else -> {
-                        // TODO: Save Xtream Codes playlist via repository when data layer is implemented.
-                        Toast.makeText(
-                            context,
-                            context.getString(R.string.add_playlist_saved),
-                            Toast.LENGTH_SHORT
-                        ).show()
-                        onPlaylistSaved()
+                        persistPlaylist(
+                            Playlist(
+                                id = UUID.randomUUID().toString(),
+                                name = playlistName.trim(),
+                                type = PlaylistType.XTREAM,
+                                serverUrl = serverUrl.trim().trimEnd('/'),
+                                username = username.trim(),
+                                password = password
+                            )
+                        )
                     }
                 }
             }
