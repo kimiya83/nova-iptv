@@ -47,4 +47,21 @@
     <string name="language_name_english">English</string>
     <string name="language_name_persian">فارسی</string>
     <string name="language_selected">انتخاب‌شده</string>
+
+    <!-- افزودن لیست پخش -->
+    <string name="add_playlist_title">افزودن لیست پخش</string>
+    <string name="add_playlist_mode_m3u">لینک M3U</string>
+    <string name="add_playlist_mode_xtream">Xtream Codes</string>
+    <string name="field_playlist_name">نام لیست</string>
+    <string name="field_m3u_url">آدرس M3U</string>
+    <string name="field_server_url">آدرس سرور</string>
+    <string name="field_username">نام کاربری</string>
+    <string name="field_password">رمز عبور</string>
+    <string name="action_save">ذخیره</string>
+    <string name="action_cancel">انصراف</string>
+    <string name="password_show">نمایش رمز</string>
+    <string name="password_hide">پنهان کردن رمز</string>
+    <string name="error_field_required">این فیلد الزامی است</string>
+    <string name="error_url_invalid">آدرس باید با http:// یا https:// شروع شود</string>
+    <string name="add_playlist_saved">لیست پخش ذخیره شد</string>
 </resources>
