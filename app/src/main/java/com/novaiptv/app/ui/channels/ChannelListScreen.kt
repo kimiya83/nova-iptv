@@ -180,12 +180,12 @@ fun ChannelListScreen(
         else -> stringResource(R.string.tile_live_stream)
     }
 
-    val filteredChannels = remember(uiState, selectedGroup) {
-        val loaded = uiState as? ChannelListUiState.Loaded ?: return@remember emptyList()
-        if (selectedGroup.isEmpty()) {
-            loaded.channels
-        } else {
-            loaded.channels.filter { it.group == selectedGroup }
+    val filteredChannels: List<Channel> = remember(uiState, selectedGroup) {
+        val loaded = uiState as? ChannelListUiState.Loaded
+        when {
+            loaded == null -> emptyList<Channel>()
+            selectedGroup.isEmpty() -> loaded.channels
+            else -> loaded.channels.filter { it.group == selectedGroup }
         }
     }
 
