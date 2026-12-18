@@ -34,6 +34,7 @@
 
     <!-- Status -->
     <string name="status_connected">Connected</string>
+    <string name="status_disconnected">Disconnected</string>
 
     <!-- Home -->
     <string name="home_expiration">Expiration: %1$s</string>
