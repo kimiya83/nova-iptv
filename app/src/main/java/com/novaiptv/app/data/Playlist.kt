@@ -14,7 +14,7 @@ data class Playlist(
     val m3uUrl: String = "",
     val serverUrl: String = "",
     val username: String = "",
-    // Note: Stored as plain text for now; should be encrypted in a future version.
+    // در زمان ذخیره‌سازی با SecretStore (AES-256-GCM در AndroidKeyStore) رمزنگاری می‌شود.
     val password: String = ""
 ) {
     /** آدرس نهایی لیست پخش را برای دانلود برمی‌گرداند. */
