@@ -80,6 +80,7 @@ private const val DayMillis = 86_400_000L
 
 @Composable
 fun HomeScreen(
+    onAddPlaylistClick: () -> Unit = {},
     onSettingsClick: () -> Unit = {},
     onPowerClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -225,7 +226,7 @@ fun HomeScreen(
             NovaPillButton(
                 icon = Icons.Outlined.Add,
                 text = stringResource(R.string.action_add_playlist),
-                onClick = { },
+                onClick = onAddPlaylistClick,
                 iconSize = 22.dp * scale,
                 textFontSize = (16f * scale).sp,
                 horizontalPadding = 18.dp * scale,
