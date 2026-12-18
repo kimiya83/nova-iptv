@@ -14,7 +14,7 @@
 
     <application
         android:name=".NovaIptvApplication"
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:label="@string/app_name"
         android:localeConfig="@xml/locales_config"
         android:supportsRtl="true"
