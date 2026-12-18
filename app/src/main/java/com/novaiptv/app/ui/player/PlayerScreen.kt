@@ -34,11 +34,47 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.novaiptv.app.player.PlaySource
 import com.novaiptv.app.player.VlcEngine
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLException
 import org.videolan.libvlc.MediaPlayer
 import org.videolan.libvlc.util.VLCVideoLayout
 
 private const val TAG = "NOVA_VLC"
+
+/** لینک را مستقل از VLC تست می‌کند تا علت خطا روی صفحه نمایش داده شود. */
+private suspend fun probe(url: String): String = withContext(Dispatchers.IO) {
+    try {
+        val client = OkHttpClient.Builder()
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(8, TimeUnit.SECONDS)
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", "VLC/3.0.20 LibVLC/3.0.20")
+            .build()
+        client.newCall(request).execute().use { r ->
+            val head = r.peekBody(64).string().trim().take(12)
+            val type = r.header("Content-Type") ?: "?"
+            if (r.isSuccessful) "OK (HTTP ${r.code}) type=$type start=$head"
+            else "HTTP ${r.code} ${r.message}"
+        }
+    } catch (e: UnknownHostException) {
+        "DNS failed: no internet or domain blocked"
+    } catch (e: SocketTimeoutException) {
+        "Timeout: server not responding"
+    } catch (e: SSLException) {
+        "SSL error: ${e.message}"
+    } catch (e: Exception) {
+        "${e.javaClass.simpleName}: ${e.message}"
+    }
+}
 
 /**
  * بالا/پایین ریموت = تعویض کیفیت
@@ -63,6 +99,7 @@ fun PlayerScreen(
     var showInfo by remember { mutableStateOf(true) }
     var useHw by remember { mutableStateOf(true) }
     var retryKey by remember { mutableIntStateOf(0) }
+    var diag by remember { mutableStateOf("") }
 
     val layout = remember {
         VLCVideoLayout(context).apply { keepScreenOn = true }
@@ -149,6 +186,15 @@ fun PlayerScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    LaunchedEffect(allFailed) {
+        if (allFailed) {
+            diag = "Checking links..."
+            diag = sources.map { "${it.label}: ${probe(it.url)}" }.joinToString("\n")
+        } else {
+            diag = ""
+        }
+    }
+
     LaunchedEffect(Unit) {
         runCatching { focus.requestFocus() }
     }
@@ -209,6 +255,18 @@ fun PlayerScreen(
                 color = Color.White,
                 fontSize = 20.sp,
                 modifier = Modifier.align(Alignment.Center)
+            )
+        }
+        if (allFailed && diag.isNotEmpty()) {
+            Text(
+                text = diag,
+                color = Color(0xFFFFD54F),
+                fontSize = 14.sp,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(32.dp)
+                    .background(Color.Black.copy(alpha = 0.6f))
+                    .padding(12.dp)
             )
         }
     }
