@@ -4,8 +4,8 @@ import android.content.Context
 import android.os.Build
 import androidx.core.os.ConfigurationCompat
 import com.novaiptv.app.R
-import java.text.DateFormat
 import java.text.NumberFormat
+import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
@@ -31,6 +31,27 @@ object LocaleFormatter {
         return localizeDigits(formatter.format(value), locale)
     }
 
+    fun formatFullDate(context: Context, epochMillis: Long): String {
+        return formatFullDate(context, Date(epochMillis))
+    }
+
+    fun formatFullDate(context: Context, date: Date): String {
+        val locale = getFormattingLocale(context)
+        val formatted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            if (locale.language == "fa") {
+                val uLocale = android.icu.util.ULocale("fa_IR@calendar=persian")
+                android.icu.text.SimpleDateFormat("EEEE، d MMMM y", uLocale).format(date)
+            } else {
+                val uLocale = android.icu.util.ULocale.forLocale(locale)
+                android.icu.text.SimpleDateFormat("EEEE, d MMMM", uLocale).format(date)
+            }
+        } else {
+            val pattern = if (locale.language == "fa") "EEEE، d MMMM y" else "EEEE, d MMMM"
+            SimpleDateFormat(pattern, locale).format(date)
+        }
+        return localizeDigits(formatted, locale)
+    }
+
     fun formatDate(context: Context, epochMillis: Long): String {
         return formatDate(context, Date(epochMillis))
     }
@@ -38,17 +59,16 @@ object LocaleFormatter {
     fun formatDate(context: Context, date: Date): String {
         val locale = getFormattingLocale(context)
         val formatted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            val uLocale = if (locale.language == "fa") {
-                android.icu.util.ULocale.forLanguageTag("fa-IR-u-ca-persian")
+            if (locale.language == "fa") {
+                val uLocale = android.icu.util.ULocale("fa_IR@calendar=persian")
+                android.icu.text.SimpleDateFormat("d MMMM y", uLocale).format(date)
             } else {
-                android.icu.util.ULocale.forLocale(locale)
+                val uLocale = android.icu.util.ULocale.forLocale(locale)
+                android.icu.text.SimpleDateFormat("dd MMM yyyy", uLocale).format(date)
             }
-            android.icu.text.DateFormat.getDateInstance(
-                android.icu.text.DateFormat.MEDIUM,
-                uLocale
-            ).format(date)
         } else {
-            DateFormat.getDateInstance(DateFormat.MEDIUM, locale).format(date)
+            val pattern = if (locale.language == "fa") "d MMMM y" else "dd MMM yyyy"
+            SimpleDateFormat(pattern, locale).format(date)
         }
         return localizeDigits(formatted, locale)
     }
