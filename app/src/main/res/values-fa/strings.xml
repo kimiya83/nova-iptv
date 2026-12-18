@@ -34,6 +34,7 @@
 
     <!-- وضعیت -->
     <string name="status_connected">متصل</string>
+    <string name="status_disconnected">قطع</string>
 
     <!-- صفحه اصلی -->
     <string name="home_expiration">انقضا: %1$s</string>
