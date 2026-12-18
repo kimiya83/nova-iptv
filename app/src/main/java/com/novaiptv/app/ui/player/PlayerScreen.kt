@@ -1,5 +1,6 @@
 package com.novaiptv.app.ui.player
 
+import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
@@ -37,10 +38,14 @@ import kotlinx.coroutines.delay
 import org.videolan.libvlc.MediaPlayer
 import org.videolan.libvlc.util.VLCVideoLayout
 
+private const val TAG = "NOVA_VLC"
+
 /**
  * بالا/پایین ریموت = تعویض کیفیت
  * OK = نمایش/مخفی کردن اطلاعات
  * Back = توسط BackHandler در MainActivity مدیریت می‌شود
+ *
+ * ترتیب تلاش بعد از خطا: همان منبع با دیکود سخت‌افزاری ← همان منبع با دیکود نرم‌افزاری ← منبع بعدی
  */
 @Composable
 fun PlayerScreen(
@@ -56,6 +61,8 @@ fun PlayerScreen(
     var allFailed by remember { mutableStateOf(false) }
     var failedCount by remember { mutableIntStateOf(0) }
     var showInfo by remember { mutableStateOf(true) }
+    var useHw by remember { mutableStateOf(true) }
+    var retryKey by remember { mutableIntStateOf(0) }
 
     val layout = remember {
         VLCVideoLayout(context).apply { keepScreenOn = true }
@@ -67,6 +74,8 @@ fun PlayerScreen(
         index = (index + step + sources.size) % sources.size
         allFailed = false
         failedCount = 0
+        useHw = true
+        retryKey++ // حتی با یک منبع هم دوباره تلاش می‌کند
     }
 
     DisposableEffect(Unit) {
@@ -82,11 +91,21 @@ fun PlayerScreen(
                         allFailed = false
                     }
                     MediaPlayer.Event.EncounteredError -> {
-                        failedCount += 1
-                        if (failedCount >= sources.size) {
-                            allFailed = true
+                        Log.e(
+                            TAG,
+                            "error idx=$index hw=$useHw url=${sources.getOrNull(index)?.url}"
+                        )
+                        if (useHw) {
+                            // اول همین منبع را با دیکود نرم‌افزاری امتحان کن
+                            useHw = false
                         } else {
-                            index = (index + 1) % sources.size
+                            useHw = true
+                            failedCount += 1
+                            if (failedCount >= sources.size) {
+                                allFailed = true
+                            } else {
+                                index = (index + 1) % sources.size
+                            }
                         }
                     }
                     else -> Unit
@@ -100,10 +119,10 @@ fun PlayerScreen(
         }
     }
 
-    LaunchedEffect(index) {
+    LaunchedEffect(index, useHw, retryKey) {
         if (sources.isNotEmpty()) {
             showInfo = true
-            VlcEngine.play(context, sources[index].url)
+            VlcEngine.play(context, sources[index].url, useHw)
             delay(3000)
             showInfo = false
         }
@@ -120,7 +139,7 @@ fun PlayerScreen(
                 Lifecycle.Event.ON_START -> {
                     if (wasStopped && sources.isNotEmpty()) {
                         wasStopped = false
-                        VlcEngine.play(context, sources[index].url)
+                        VlcEngine.play(context, sources[index].url, useHw)
                     }
                 }
                 else -> Unit
