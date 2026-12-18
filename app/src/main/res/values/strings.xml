@@ -65,4 +65,17 @@
     <string name="error_field_required">This field is required</string>
     <string name="error_url_invalid">The address must start with http:// or https://</string>
     <string name="add_playlist_saved">Playlist saved</string>
+    <string name="error_save_playlist">Failed to save playlist</string>
+
+    <!-- Channels -->
+    <string name="channels_loading">Loading...</string>
+    <string name="channels_empty_no_playlist">Please add a playlist first</string>
+    <string name="channels_empty_list">No channels found</string>
+    <string name="channels_group_all">All</string>
+    <string name="channels_count">%1$s channels</string>
+    <string name="action_retry">Retry</string>
+    <string name="error_no_internet_dns">No internet connection or server address not found</string>
+    <string name="error_timeout">Connection timed out. Please try again</string>
+    <string name="error_http_code">Server error (HTTP %1$d)</string>
+    <string name="error_invalid_playlist_format">Invalid playlist format</string>
 </resources>
