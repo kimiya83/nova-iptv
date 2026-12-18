@@ -38,4 +38,13 @@
     <!-- Home -->
     <string name="home_expiration">Expiration: %1$s</string>
     <string name="home_ip">IP: %1$s</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_back">Back</string>
+    <string name="settings_language_label">Language</string>
+    <string name="settings_language_dialog_title">Select Language</string>
+    <string name="language_name_english">English</string>
+    <string name="language_name_persian">فارسی</string>
+    <string name="language_selected">Selected</string>
 </resources>
