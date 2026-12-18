@@ -81,6 +81,7 @@ private const val DayMillis = 86_400_000L
 @Composable
 fun HomeScreen(
     onAddPlaylistClick: () -> Unit = {},
+    onLiveClick: () -> Unit = {},
     onSettingsClick: () -> Unit = {},
     onPowerClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -324,7 +325,7 @@ fun HomeScreen(
                         NovaTile(
                             icon = Icons.Outlined.LiveTv,
                             label = stringResource(R.string.tile_live_stream),
-                            onClick = { },
+                            onClick = onLiveClick,
                             iconSize = tileIconSize,
                             boxWidth = tileBoxWidth,
                             boxHeight = tileBoxHeight,
