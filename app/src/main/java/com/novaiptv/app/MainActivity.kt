@@ -30,6 +30,7 @@ import com.novaiptv.app.localization.LanguageManager
 import com.novaiptv.app.player.PlaySource
 import com.novaiptv.app.player.VlcEngine
 import com.novaiptv.app.ui.addplaylist.AddPlaylistScreen
+import com.novaiptv.app.ui.channels.ChannelListScreen
 import com.novaiptv.app.ui.home.HomeScreen
 import com.novaiptv.app.ui.player.PlayerScreen
 import com.novaiptv.app.ui.settings.SettingsScreen
@@ -40,13 +41,9 @@ private enum class Screen {
     HOME,
     SETTINGS,
     ADD_PLAYLIST,
+    CHANNELS,
     PLAYER
 }
-
-private val testSources = listOf(
-    PlaySource("https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8", "HD"),
-    PlaySource("https://bitdash-a.akamaihd.net/content/sintel/hls/playlist.m3u8", "SD")
-)
 
 class MainActivity : AppCompatActivity() {
 
@@ -59,10 +56,19 @@ class MainActivity : AppCompatActivity() {
             val currentLanguage = remember { languageManager.getCurrentLanguage() }
             val coroutineScope = rememberCoroutineScope()
             var currentScreen by rememberSaveable { mutableStateOf(Screen.HOME) }
+            var addPlaylistReturnScreen by rememberSaveable { mutableStateOf(Screen.HOME) }
+            var selectedChannelTitle by rememberSaveable { mutableStateOf("") }
+            var selectedChannelUrl by rememberSaveable { mutableStateOf("") }
             var crashText by remember { mutableStateOf(crashPrefs.getString("last", null)) }
 
             BackHandler(enabled = currentScreen != Screen.HOME) {
-                currentScreen = Screen.HOME
+                currentScreen = when (currentScreen) {
+                    Screen.PLAYER -> Screen.CHANNELS
+                    Screen.ADD_PLAYLIST -> addPlaylistReturnScreen
+                    Screen.CHANNELS,
+                    Screen.SETTINGS,
+                    Screen.HOME -> Screen.HOME
+                }
             }
 
             NovaIptvTheme {
@@ -79,8 +85,11 @@ class MainActivity : AppCompatActivity() {
                     when (currentScreen) {
                         Screen.HOME -> {
                             HomeScreen(
-                                onAddPlaylistClick = { currentScreen = Screen.ADD_PLAYLIST },
-                                onLiveClick = { currentScreen = Screen.PLAYER },
+                                onAddPlaylistClick = {
+                                    addPlaylistReturnScreen = Screen.HOME
+                                    currentScreen = Screen.ADD_PLAYLIST
+                                },
+                                onLiveClick = { currentScreen = Screen.CHANNELS },
                                 onSettingsClick = { currentScreen = Screen.SETTINGS },
                                 onPowerClick = { finish() }
                             )
@@ -98,15 +107,35 @@ class MainActivity : AppCompatActivity() {
                         }
                         Screen.ADD_PLAYLIST -> {
                             AddPlaylistScreen(
+                                onBackClick = { currentScreen = addPlaylistReturnScreen },
+                                onPlaylistSaved = { currentScreen = addPlaylistReturnScreen }
+                            )
+                        }
+                        Screen.CHANNELS -> {
+                            ChannelListScreen(
                                 onBackClick = { currentScreen = Screen.HOME },
-                                onPlaylistSaved = { currentScreen = Screen.HOME }
+                                onAddPlaylistClick = {
+                                    addPlaylistReturnScreen = Screen.CHANNELS
+                                    currentScreen = Screen.ADD_PLAYLIST
+                                },
+                                onChannelClick = { channel ->
+                                    selectedChannelTitle = channel.name
+                                    selectedChannelUrl = channel.url
+                                    currentScreen = Screen.PLAYER
+                                }
                             )
                         }
                         Screen.PLAYER -> {
-                            PlayerScreen(
-                                title = "تست",
-                                sources = testSources
-                            )
+                            if (selectedChannelUrl.isNotEmpty()) {
+                                PlayerScreen(
+                                    title = selectedChannelTitle,
+                                    sources = listOf(
+                                        PlaySource(selectedChannelUrl, selectedChannelTitle)
+                                    )
+                                )
+                            } else {
+                                currentScreen = Screen.CHANNELS
+                            }
                         }
                     }
                 }
