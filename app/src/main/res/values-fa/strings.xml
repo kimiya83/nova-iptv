@@ -65,4 +65,17 @@
     <string name="error_field_required">این فیلد الزامی است</string>
     <string name="error_url_invalid">آدرس باید با http:// یا https:// شروع شود</string>
     <string name="add_playlist_saved">لیست پخش ذخیره شد</string>
+    <string name="error_save_playlist">خطا در ذخیره لیست پخش</string>
+
+    <!-- کانال‌ها -->
+    <string name="channels_loading">در حال بارگذاری...</string>
+    <string name="channels_empty_no_playlist">اول یک لیست پخش اضافه کنید</string>
+    <string name="channels_empty_list">کانالی یافت نشد</string>
+    <string name="channels_group_all">همه</string>
+    <string name="channels_count">%1$s کانال</string>
+    <string name="action_retry">تلاش مجدد</string>
+    <string name="error_no_internet_dns">اتصال اینترنت برقرار نیست یا آدرس سرور پیدا نشد</string>
+    <string name="error_timeout">زمان اتصال به پایان رسید. دوباره تلاش کنید</string>
+    <string name="error_http_code">خطای سرور (کد HTTP %1$d)</string>
+    <string name="error_invalid_playlist_format">فرمت لیست پخش نامعتبر است</string>
 </resources>
