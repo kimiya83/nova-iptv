@@ -63,6 +63,7 @@ private const val DayMillis = 86_400_000L
 
 @Composable
 fun HomeScreen(
+    onSettingsClick: () -> Unit = {},
     onPowerClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -233,7 +234,7 @@ fun HomeScreen(
             NovaIconButton(
                 icon = Icons.Outlined.Settings,
                 label = stringResource(R.string.nav_settings),
-                onClick = { }
+                onClick = onSettingsClick
             )
             NovaIconButton(
                 icon = Icons.Outlined.PowerSettingsNew,
