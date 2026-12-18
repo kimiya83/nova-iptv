@@ -38,4 +38,13 @@
     <!-- صفحه اصلی -->
     <string name="home_expiration">انقضا: %1$s</string>
     <string name="home_ip">آی‌پی: %1$s</string>
+
+    <!-- تنظیمات -->
+    <string name="settings_title">تنظیمات</string>
+    <string name="settings_back">بازگشت</string>
+    <string name="settings_language_label">زبان</string>
+    <string name="settings_language_dialog_title">انتخاب زبان</string>
+    <string name="language_name_english">English</string>
+    <string name="language_name_persian">فارسی</string>
+    <string name="language_selected">انتخاب‌شده</string>
 </resources>
