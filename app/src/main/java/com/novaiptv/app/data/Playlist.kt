@@ -1,4 +1,4 @@
-package com.novaiptv.app.data
+package com.novaiptv.app.data.playlist
 
 import android.net.Uri
 
@@ -14,10 +14,10 @@ data class Playlist(
     val m3uUrl: String = "",
     val serverUrl: String = "",
     val username: String = "",
-    // در زمان ذخیره‌سازی با SecretStore (AES-256-GCM در AndroidKeyStore) رمزنگاری می‌شود.
-    val password: String = ""
+    val password: String = "",
+    val createdAt: Long = 0L,
+    val lastUsedAt: Long = 0L
 ) {
-    /** آدرس نهایی لیست پخش را برای دانلود برمی‌گرداند. */
     fun resolvedUrl(): String {
         return when (type) {
             PlaylistType.M3U -> m3uUrl.trim()
@@ -29,12 +29,11 @@ data class Playlist(
             }
         }
     }
-}
 
-data class Channel(
-    val name: String,
-    val url: String,
-    val logo: String = "",
-    val group: String = "",
-    val tvgId: String = ""
-)
+    fun sourceUrlForHost(): String {
+        return when (type) {
+            PlaylistType.M3U -> m3uUrl
+            PlaylistType.XTREAM -> serverUrl
+        }
+    }
+}
