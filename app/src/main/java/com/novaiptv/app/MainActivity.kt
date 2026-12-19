@@ -1,6 +1,7 @@
 package com.novaiptv.app
 
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -16,6 +17,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.novaiptv.app.data.playlist.PlaylistRepository
 import com.novaiptv.app.localization.LanguageManager
 import com.novaiptv.app.player.PlaySource
 import com.novaiptv.app.player.VlcEngine
@@ -33,6 +37,7 @@ import com.novaiptv.app.ui.addplaylist.AddPlaylistScreen
 import com.novaiptv.app.ui.channels.ChannelListScreen
 import com.novaiptv.app.ui.home.HomeScreen
 import com.novaiptv.app.ui.player.PlayerScreen
+import com.novaiptv.app.ui.playlists.PlaylistsScreen
 import com.novaiptv.app.ui.settings.SettingsScreen
 import com.novaiptv.app.ui.theme.NovaIptvTheme
 import kotlinx.coroutines.launch
@@ -41,6 +46,8 @@ private enum class Screen {
     HOME,
     SETTINGS,
     ADD_PLAYLIST,
+    EDIT_PLAYLIST,
+    PLAYLISTS,
     CHANNELS,
     PLAYER
 }
@@ -54,9 +61,18 @@ class MainActivity : AppCompatActivity() {
         setContent {
             val languageManager = remember { LanguageManager(applicationContext) }
             val currentLanguage = remember { languageManager.getCurrentLanguage() }
+            val playlistRepository = remember { PlaylistRepository(applicationContext) }
             val coroutineScope = rememberCoroutineScope()
+
+            LaunchedEffect(playlistRepository) {
+                playlistRepository.load()
+            }
+
+            val playlists by playlistRepository.playlists.collectAsState()
+
             var currentScreen by rememberSaveable { mutableStateOf(Screen.HOME) }
             var addPlaylistReturnScreen by rememberSaveable { mutableStateOf(Screen.HOME) }
+            var editingPlaylistId by rememberSaveable { mutableStateOf<String?>(null) }
             var selectedChannelTitle by rememberSaveable { mutableStateOf("") }
             var selectedChannelUrl by rememberSaveable { mutableStateOf("") }
             var crashText by remember { mutableStateOf(crashPrefs.getString("last", null)) }
@@ -65,6 +81,11 @@ class MainActivity : AppCompatActivity() {
                 currentScreen = when (currentScreen) {
                     Screen.PLAYER -> Screen.CHANNELS
                     Screen.ADD_PLAYLIST -> addPlaylistReturnScreen
+                    Screen.EDIT_PLAYLIST -> {
+                        editingPlaylistId = null
+                        Screen.PLAYLISTS
+                    }
+                    Screen.PLAYLISTS,
                     Screen.CHANNELS,
                     Screen.SETTINGS,
                     Screen.HOME -> Screen.HOME
@@ -89,7 +110,30 @@ class MainActivity : AppCompatActivity() {
                                     addPlaylistReturnScreen = Screen.HOME
                                     currentScreen = Screen.ADD_PLAYLIST
                                 },
-                                onLiveClick = { currentScreen = Screen.CHANNELS },
+                                onLiveClick = {
+                                    coroutineScope.launch {
+                                        if (!playlistRepository.isLoaded.value) {
+                                            playlistRepository.load()
+                                        }
+                                        val list = playlistRepository.playlists.value
+                                        val activeId = playlistRepository.activeId.value
+                                        val active = list.firstOrNull { it.id == activeId }
+                                            ?: list.firstOrNull()
+                                        if (active != null) {
+                                            if (active.id != activeId) {
+                                                playlistRepository.setActive(active.id)
+                                            }
+                                            playlistRepository.update(
+                                                active.copy(lastUsedAt = System.currentTimeMillis())
+                                            )
+                                            currentScreen = Screen.CHANNELS
+                                        } else {
+                                            addPlaylistReturnScreen = Screen.HOME
+                                            currentScreen = Screen.ADD_PLAYLIST
+                                        }
+                                    }
+                                },
+                                onPlaylistsClick = { currentScreen = Screen.PLAYLISTS },
                                 onSettingsClick = { currentScreen = Screen.SETTINGS },
                                 onPowerClick = { finish() }
                             )
@@ -105,11 +149,87 @@ class MainActivity : AppCompatActivity() {
                                 onBackClick = { currentScreen = Screen.HOME }
                             )
                         }
+                        Screen.PLAYLISTS -> {
+                            PlaylistsScreen(
+                                playlistRepository = playlistRepository,
+                                onBackClick = { currentScreen = Screen.HOME },
+                                onAddClick = {
+                                    addPlaylistReturnScreen = Screen.PLAYLISTS
+                                    currentScreen = Screen.ADD_PLAYLIST
+                                },
+                                onPlaylistActivated = {
+                                    currentScreen = Screen.HOME
+                                },
+                                onEditClick = { playlist ->
+                                    editingPlaylistId = playlist.id
+                                    currentScreen = Screen.EDIT_PLAYLIST
+                                }
+                            )
+                        }
                         Screen.ADD_PLAYLIST -> {
                             AddPlaylistScreen(
                                 onBackClick = { currentScreen = addPlaylistReturnScreen },
-                                onPlaylistSaved = { currentScreen = addPlaylistReturnScreen }
+                                onSave = { newPlaylist ->
+                                    coroutineScope.launch {
+                                        runCatching {
+                                            val added = playlistRepository.add(newPlaylist)
+                                            playlistRepository.setActive(added.id)
+                                            playlistRepository.update(
+                                                added.copy(lastUsedAt = System.currentTimeMillis())
+                                            )
+                                        }.onSuccess {
+                                            Toast.makeText(
+                                                applicationContext,
+                                                getString(R.string.add_playlist_saved),
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                            currentScreen = Screen.CHANNELS
+                                        }.onFailure {
+                                            Toast.makeText(
+                                                applicationContext,
+                                                getString(R.string.error_save_playlist),
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                    }
+                                }
                             )
+                        }
+                        Screen.EDIT_PLAYLIST -> {
+                            val targetPlaylist = playlists.firstOrNull { it.id == editingPlaylistId }
+                            if (targetPlaylist != null) {
+                                AddPlaylistScreen(
+                                    onBackClick = {
+                                        editingPlaylistId = null
+                                        currentScreen = Screen.PLAYLISTS
+                                    },
+                                    onSave = { updatedPlaylist ->
+                                        coroutineScope.launch {
+                                            runCatching {
+                                                playlistRepository.update(updatedPlaylist)
+                                            }.onSuccess {
+                                                Toast.makeText(
+                                                    applicationContext,
+                                                    getString(R.string.playlist_updated),
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                                editingPlaylistId = null
+                                                currentScreen = Screen.PLAYLISTS
+                                            }.onFailure {
+                                                Toast.makeText(
+                                                    applicationContext,
+                                                    getString(R.string.error_save_playlist),
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
+                                        }
+                                    },
+                                    initialPlaylist = targetPlaylist
+                                )
+                            } else {
+                                editingPlaylistId = null
+                                currentScreen = Screen.PLAYLISTS
+                            }
                         }
                         Screen.CHANNELS -> {
                             ChannelListScreen(
@@ -122,7 +242,8 @@ class MainActivity : AppCompatActivity() {
                                     selectedChannelTitle = channel.name
                                     selectedChannelUrl = channel.url
                                     currentScreen = Screen.PLAYER
-                                }
+                                },
+                                playlistRepository = playlistRepository
                             )
                         }
                         Screen.PLAYER -> {
