@@ -262,11 +262,14 @@ class MainActivity : AppCompatActivity() {
                                     addPlaylistReturnScreen = Screen.CHANNELS
                                     currentScreen = Screen.ADD_PLAYLIST
                                 },
-                                onChannelClick = { channel ->
-                                    val activePlaylistId = playlistRepository.activeId.value
-                                        ?: playlistRepository.playlists.value.firstOrNull()?.id
-                                        ?: ""
-                                    playChannel(Screen.CHANNELS, activePlaylistId, channel)
+                                onChannelClick = { channels, index ->
+                                    val channel = channels.getOrNull(index)
+                                    if (channel != null) {
+                                        val activePlaylistId = playlistRepository.activeId.value
+                                            ?: playlistRepository.playlists.value.firstOrNull()?.id
+                                            ?: ""
+                                        playChannel(Screen.CHANNELS, activePlaylistId, channel)
+                                    }
                                 },
                                 playlistRepository = playlistRepository,
                                 userDataRepository = userDataRepository
