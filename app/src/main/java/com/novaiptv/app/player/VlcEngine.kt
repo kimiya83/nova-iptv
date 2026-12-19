@@ -49,36 +49,64 @@ object VlcEngine {
         player ?: MediaPlayer(lib(context)).also { player = it }
 
     fun mode(context: Context): DecodeMode {
-        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val all = DecodeMode.values()
-        val i = prefs.getInt(KEY_MODE, 0)
-        return if (i in all.indices) all[i] else DecodeMode.HW
+        return try {
+            val prefs = context.applicationContext
+                .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val all = DecodeMode.values()
+            val i = prefs.getInt(KEY_MODE, 0)
+            if (i in all.indices) all[i] else DecodeMode.HW
+        } catch (e: Exception) {
+            DecodeMode.HW
+        }
     }
 
     fun setMode(context: Context, mode: DecodeMode) {
-        context.applicationContext
-            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit()
-            .putInt(KEY_MODE, mode.ordinal)
-            .apply()
+        try {
+            context.applicationContext
+                .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putInt(KEY_MODE, mode.ordinal)
+                .apply()
+        } catch (e: Exception) {
+            // ignore
+        }
     }
 
-    fun play(context: Context, url: String) {
-        val p = player(context)
-        val media = Media(lib(context), Uri.parse(url))
-        media.setHWDecoderEnabled(mode(context).hardware, false)
-        p.media = media
-        media.release()
-        p.play()
+    /** true اگر پخش شروع شد؛ خطای LibVLC باعث کرش نمی‌شود. */
+    fun play(context: Context, url: String): Boolean {
+        return try {
+            val p = player(context)
+            val media = Media(lib(context), Uri.parse(url))
+            try {
+                media.setHWDecoderEnabled(mode(context).hardware, false)
+                p.media = media
+            } finally {
+                media.release()
+            }
+            p.play()
+            true
+        } catch (e: Throwable) {
+            false
+        }
     }
 
     fun stop() {
-        player?.stop()
+        try {
+            player?.stop()
+        } catch (e: Throwable) {
+            // ignore
+        }
     }
 
     fun release() {
-        player?.release()
-        libVlc?.release()
+        try {
+            player?.release()
+        } catch (e: Throwable) {
+        }
+        try {
+            libVlc?.release()
+        } catch (e: Throwable) {
+        }
         player = null
         libVlc = null
     }
