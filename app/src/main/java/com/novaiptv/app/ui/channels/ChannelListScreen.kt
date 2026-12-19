@@ -38,6 +38,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -65,8 +66,8 @@ import com.novaiptv.app.R
 import com.novaiptv.app.data.Channel
 import com.novaiptv.app.data.ChannelErrorType
 import com.novaiptv.app.data.ChannelRepository
-import com.novaiptv.app.data.Playlist
-import com.novaiptv.app.data.PlaylistRepository
+import com.novaiptv.app.data.playlist.Playlist
+import com.novaiptv.app.data.playlist.PlaylistRepository
 import com.novaiptv.app.localization.LocaleFormatter
 import com.novaiptv.app.ui.components.NovaPillButton
 import com.novaiptv.app.ui.theme.NovaBackground
@@ -110,6 +111,24 @@ fun ChannelListScreen(
         ChannelRepository(context.applicationContext)
     }
 
+    val playlists by playlistsRepo.playlists.collectAsState()
+    val activeId by playlistsRepo.activeId.collectAsState()
+    val isLoaded by playlistsRepo.isLoaded.collectAsState()
+
+    val activePlaylist = remember(playlists, activeId) {
+        playlists.firstOrNull { it.id == activeId } ?: playlists.firstOrNull()
+    }
+    val activePlaylistSourceKey = remember(
+        activePlaylist?.id,
+        activePlaylist?.m3uUrl,
+        activePlaylist?.serverUrl,
+        activePlaylist?.username,
+        activePlaylist?.password,
+        activePlaylist?.type
+    ) {
+        activePlaylist?.let { "${it.id}|${it.resolvedUrl()}" }
+    }
+
     var uiState by remember { mutableStateOf<ChannelListUiState>(ChannelListUiState.Loading) }
     var reloadTrigger by remember { mutableIntStateOf(0) }
     var forceRefresh by remember { mutableStateOf(false) }
@@ -121,18 +140,29 @@ fun ChannelListScreen(
     val firstChannelFocus = remember { FocusRequester() }
     var requestedContentFocusKey by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(reloadTrigger) {
-        uiState = ChannelListUiState.Loading
-        val activePlaylist = playlistsRepo.getActivePlaylist()
-        if (activePlaylist == null) {
+    LaunchedEffect(playlistsRepo) {
+        if (!playlistsRepo.isLoaded.value) {
+            playlistsRepo.load()
+        }
+    }
+
+    LaunchedEffect(isLoaded, activePlaylistSourceKey, reloadTrigger) {
+        if (!isLoaded) {
+            uiState = ChannelListUiState.Loading
+            return@LaunchedEffect
+        }
+
+        val targetPlaylist = activePlaylist
+        if (targetPlaylist == null) {
             uiState = ChannelListUiState.NoPlaylist
             return@LaunchedEffect
         }
 
+        uiState = ChannelListUiState.Loading
         val shouldRefresh = forceRefresh
         forceRefresh = false
 
-        when (val result = channelsRepo.fetchChannels(activePlaylist, forceRefresh = shouldRefresh)) {
+        when (val result = channelsRepo.fetchChannels(targetPlaylist, forceRefresh = shouldRefresh)) {
             is ChannelRepository.Result.Success -> {
                 val groups = result.channels
                     .asSequence()
@@ -144,14 +174,14 @@ fun ChannelListScreen(
                     selectedGroup = ""
                 }
                 uiState = ChannelListUiState.Loaded(
-                    playlist = activePlaylist,
+                    playlist = targetPlaylist,
                     channels = result.channels,
                     groups = groups
                 )
             }
             is ChannelRepository.Result.Error -> {
                 uiState = ChannelListUiState.Error(
-                    playlist = activePlaylist,
+                    playlist = targetPlaylist,
                     type = result.type,
                     httpCode = result.httpCode
                 )
@@ -177,7 +207,7 @@ fun ChannelListScreen(
     val headerTitle = when (val state = uiState) {
         is ChannelListUiState.Loaded -> state.playlist.name
         is ChannelListUiState.Error -> state.playlist.name
-        else -> stringResource(R.string.tile_live_stream)
+        else -> activePlaylist?.name ?: stringResource(R.string.tile_live_stream)
     }
 
     val filteredChannels: List<Channel> = remember(uiState, selectedGroup) {
