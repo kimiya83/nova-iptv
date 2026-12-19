@@ -1,183 +1,274 @@
-package com.novaiptv.app.data
+package com.novaiptv.app.data.playlist
 
 import android.content.Context
-import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
-import kotlinx.coroutines.flow.first
+import android.net.Uri
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.util.UUID
-
-private val Context.playlistDataStore: DataStore<Preferences> by preferencesDataStore(
-    name = "nova_playlists"
-)
 
 class PlaylistRepository(context: Context) {
 
     private val appContext = context.applicationContext
+    private val mutex = Mutex()
 
-    @Volatile
-    private var migrationSkippedForBrokenKeystore = false
+    private val _playlists = MutableStateFlow<List<Playlist>>(emptyList())
+    val playlists: StateFlow<List<Playlist>> = _playlists.asStateFlow()
 
-    private companion object {
-        const val ENCRYPTED_PREFIX = "enc1:"
-        val KEY_PLAYLISTS_JSON = stringPreferencesKey("playlists_json")
-        val KEY_ACTIVE_PLAYLIST_ID = stringPreferencesKey("active_playlist_id")
+    private val _activeId = MutableStateFlow<String?>(null)
+    val activeId: StateFlow<String?> = _activeId.asStateFlow()
+
+    private val _isLoaded = MutableStateFlow(false)
+    val isLoaded: StateFlow<Boolean> = _isLoaded.asStateFlow()
+
+    suspend fun load() = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            loadLocked()
+        }
     }
 
-    suspend fun savePlaylist(playlist: Playlist): Playlist {
-        val finalId = playlist.id.ifBlank { UUID.randomUUID().toString() }
-        val normalized = playlist.copy(
-            id = finalId,
-            name = playlist.name.trim(),
-            m3uUrl = playlist.m3uUrl.trim(),
-            serverUrl = playlist.serverUrl.trim().trimEnd('/'),
-            username = playlist.username.trim()
-        )
-
-        appContext.playlistDataStore.edit { prefs ->
-            val current = decodePlaylists(prefs[KEY_PLAYLISTS_JSON]).toMutableList()
-            val existingIndex = current.indexOfFirst { it.id == normalized.id }
-            if (existingIndex >= 0) {
-                current[existingIndex] = normalized
+    suspend fun add(playlist: Playlist): Playlist = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            ensureLoadedLocked()
+            val now = System.currentTimeMillis()
+            val current = _playlists.value
+            val candidateId = playlist.id.ifBlank { UUID.randomUUID().toString() }
+            val uniqueId = if (current.any { it.id == candidateId }) {
+                UUID.randomUUID().toString()
             } else {
-                current.add(normalized)
+                candidateId
             }
-            prefs[KEY_PLAYLISTS_JSON] = encodePlaylists(current)
-            // فعلاً آخرین پلی‌لیست ذخیره‌شده به‌عنوان پلی‌لیست فعال انتخاب می‌شود.
-            prefs[KEY_ACTIVE_PLAYLIST_ID] = normalized.id
-        }
-        return normalized
-    }
 
-    suspend fun getPlaylists(): List<Playlist> {
-        migrateIfNeeded()
-        val prefs = appContext.playlistDataStore.data.first()
-        return decodePlaylists(prefs[KEY_PLAYLISTS_JSON])
-    }
+            val normalized = playlist.copy(
+                id = uniqueId,
+                name = playlist.name.trim(),
+                m3uUrl = playlist.m3uUrl.trim(),
+                serverUrl = playlist.serverUrl.trim().trimEnd('/'),
+                username = playlist.username.trim(),
+                createdAt = if (playlist.createdAt > 0L) playlist.createdAt else now,
+                lastUsedAt = if (playlist.lastUsedAt > 0L) playlist.lastUsedAt else now
+            )
 
-    suspend fun getActivePlaylist(): Playlist? {
-        migrateIfNeeded()
-        val prefs = appContext.playlistDataStore.data.first()
-        val playlists = decodePlaylists(prefs[KEY_PLAYLISTS_JSON])
-        if (playlists.isEmpty()) return null
-        val activeId = prefs[KEY_ACTIVE_PLAYLIST_ID]
-        return playlists.firstOrNull { it.id == activeId } ?: playlists.lastOrNull()
-    }
-
-    suspend fun setActive(playlistId: String) {
-        appContext.playlistDataStore.edit { prefs ->
-            val playlists = decodePlaylists(prefs[KEY_PLAYLISTS_JSON])
-            if (playlists.any { it.id == playlistId }) {
-                prefs[KEY_ACTIVE_PLAYLIST_ID] = playlistId
-            }
-        }
-    }
-
-    suspend fun deletePlaylist(playlistId: String) {
-        appContext.playlistDataStore.edit { prefs ->
-            val remaining = decodePlaylists(prefs[KEY_PLAYLISTS_JSON])
-                .filterNot { it.id == playlistId }
-            prefs[KEY_PLAYLISTS_JSON] = encodePlaylists(remaining)
-
-            if (prefs[KEY_ACTIVE_PLAYLIST_ID] == playlistId) {
-                val fallbackId = remaining.lastOrNull()?.id
-                if (fallbackId != null) {
-                    prefs[KEY_ACTIVE_PLAYLIST_ID] = fallbackId
-                } else {
-                    prefs.remove(KEY_ACTIVE_PLAYLIST_ID)
-                }
-            }
-        }
-    }
-
-    /** اگر لیست‌های قدیمی با متن ساده ذخیره شده باشند، یک بار به‌صورت رمزنگاری‌شده بازنویسی می‌شوند. */
-    suspend fun migrateIfNeeded() {
-        if (migrationSkippedForBrokenKeystore) return
-        val prefs = appContext.playlistDataStore.data.first()
-        val rawJson = prefs[KEY_PLAYLISTS_JSON]
-        if (!hasLegacyPlainSecrets(rawJson)) return
-
-        appContext.playlistDataStore.edit { mutablePrefs ->
-            val currentJson = mutablePrefs[KEY_PLAYLISTS_JSON]
-            if (!hasLegacyPlainSecrets(currentJson)) return@edit
-
-            val decoded = decodePlaylists(currentJson)
-            val reEncoded = encodePlaylists(decoded)
-            if (reEncoded != currentJson) {
-                mutablePrefs[KEY_PLAYLISTS_JSON] = reEncoded
+            val nextList = current + normalized
+            val currentActive = _activeId.value
+            val nextActiveId = if (currentActive != null && nextList.any { it.id == currentActive }) {
+                currentActive
             } else {
-                // اگر دستگاه نتوانست رمزنگاری کند و به متن ساده برگشت، از تکرار بیهوده جلوگیری کن.
-                migrationSkippedForBrokenKeystore = true
+                normalized.id
             }
+
+            writeStateToDisk(nextList, nextActiveId)
+            _playlists.value = nextList
+            _activeId.value = nextActiveId
+            normalized
         }
     }
 
-    private fun hasLegacyPlainSecrets(rawJson: String?): Boolean {
-        if (rawJson.isNullOrBlank()) return false
-        return runCatching {
-            val array = JSONArray(rawJson)
-            for (i in 0 until array.length()) {
-                val obj = array.optJSONObject(i) ?: continue
-                val m3uUrl = obj.optString("m3uUrl")
-                val password = obj.optString("password")
-                if (m3uUrl.isNotEmpty() && !m3uUrl.startsWith(ENCRYPTED_PREFIX)) {
-                    return@runCatching true
-                }
-                if (password.isNotEmpty() && !password.startsWith(ENCRYPTED_PREFIX)) {
-                    return@runCatching true
-                }
-            }
-            false
-        }.getOrDefault(false)
-    }
+    suspend fun update(playlist: Playlist) = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            ensureLoadedLocked()
+            val current = _playlists.value
+            val index = current.indexOfFirst { it.id == playlist.id }
+            if (index < 0) return@withLock
 
-    private fun encodePlaylists(playlists: List<Playlist>): String {
-        val array = JSONArray()
-        for (item in playlists) {
-            val obj = JSONObject().apply {
-                put("id", item.id)
-                put("name", item.name)
-                put("type", item.type.name)
-                // مقادیر حساس با AES-256-GCM در AndroidKeyStore رمزنگاری می‌شوند.
-                put("m3uUrl", SecretStore.encrypt(item.m3uUrl))
-                put("serverUrl", item.serverUrl)
-                put("username", item.username)
-                put("password", SecretStore.encrypt(item.password))
+            val existing = current[index]
+            val normalized = playlist.copy(
+                name = playlist.name.trim(),
+                m3uUrl = playlist.m3uUrl.trim(),
+                serverUrl = playlist.serverUrl.trim().trimEnd('/'),
+                username = playlist.username.trim(),
+                createdAt = if (playlist.createdAt > 0L) playlist.createdAt else existing.createdAt,
+                lastUsedAt = if (playlist.lastUsedAt > 0L) playlist.lastUsedAt else existing.lastUsedAt
+            )
+
+            val nextList = current.toMutableList().apply {
+                this[index] = normalized
             }
-            array.put(obj)
+            val nextActiveId = _activeId.value
+
+            writeStateToDisk(nextList, nextActiveId)
+            _playlists.value = nextList
         }
-        return array.toString()
     }
 
-    private fun decodePlaylists(rawJson: String?): List<Playlist> {
-        if (rawJson.isNullOrBlank()) return emptyList()
+    suspend fun delete(id: String) = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            ensureLoadedLocked()
+            val current = _playlists.value
+            val nextList = current.filterNot { it.id == id }
+            if (nextList.size == current.size) return@withLock
+
+            val currentActive = _activeId.value
+            val nextActiveId = when {
+                nextList.isEmpty() -> null
+                currentActive == id || nextList.none { it.id == currentActive } -> nextList.first().id
+                else -> currentActive
+            }
+
+            writeStateToDisk(nextList, nextActiveId)
+            _playlists.value = nextList
+            _activeId.value = nextActiveId
+        }
+    }
+
+    suspend fun setActive(id: String) = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            ensureLoadedLocked()
+            val current = _playlists.value
+            if (current.none { it.id == id }) return@withLock
+
+            writeStateToDisk(current, id)
+            _activeId.value = id
+        }
+    }
+
+    fun hostOf(url: String): String = Companion.hostOf(url)
+
+    private fun ensureLoadedLocked() {
+        if (!_isLoaded.value) {
+            loadLocked()
+        }
+    }
+
+    private fun loadLocked() {
+        val (loadedList, loadedActiveId) = readStateFromDisk()
+        val resolvedActiveId = when {
+            loadedList.isEmpty() -> null
+            loadedActiveId != null && loadedList.any { it.id == loadedActiveId } -> loadedActiveId
+            else -> loadedList.first().id
+        }
+        _playlists.value = loadedList
+        _activeId.value = resolvedActiveId
+        _isLoaded.value = true
+    }
+
+    private fun readStateFromDisk(): Pair<List<Playlist>, String?> {
+        val file = File(appContext.noBackupFilesDir, FILE_NAME)
+        if (!file.exists()) {
+            return emptyList<Playlist>() to null
+        }
+
         return runCatching {
-            val array = JSONArray(rawJson)
-            buildList(array.length()) {
+            val raw = file.readText(Charsets.UTF_8)
+            if (raw.isBlank()) {
+                return@runCatching emptyList<Playlist>() to null
+            }
+            val root = JSONObject(raw)
+            val active = if (root.isNull("activeId")) {
+                null
+            } else {
+                root.optString("activeId").takeIf { it.isNotBlank() }
+            }
+            val array = root.optJSONArray("playlists") ?: JSONArray()
+            val list = buildList(array.length()) {
                 for (i in 0 until array.length()) {
                     val obj = array.optJSONObject(i) ?: continue
                     val id = obj.optString("id").takeIf { it.isNotBlank() } ?: continue
-                    val name = obj.optString("name")
                     val type = runCatching {
                         PlaylistType.valueOf(obj.optString("type", PlaylistType.M3U.name))
                     }.getOrDefault(PlaylistType.M3U)
                     add(
                         Playlist(
                             id = id,
-                            name = name,
+                            name = obj.optString("name"),
                             type = type,
-                            m3uUrl = SecretStore.decrypt(obj.optString("m3uUrl")),
+                            m3uUrl = obj.optString("m3uUrl"),
                             serverUrl = obj.optString("serverUrl"),
                             username = obj.optString("username"),
-                            password = SecretStore.decrypt(obj.optString("password"))
+                            password = obj.optString("password"),
+                            createdAt = obj.optLong("createdAt", 0L),
+                            lastUsedAt = obj.optLong("lastUsedAt", 0L)
                         )
                     )
                 }
             }
-        }.getOrDefault(emptyList())
+            list to active
+        }.getOrDefault(emptyList<Playlist>() to null)
+    }
+
+    private fun writeStateToDisk(list: List<Playlist>, activeId: String?) {
+        val dir = appContext.noBackupFilesDir
+        if (!dir.exists()) {
+            dir.mkdirs()
+        }
+        val target = File(dir, FILE_NAME)
+        val temp = File(dir, "$FILE_NAME.tmp")
+
+        val root = JSONObject().apply {
+            if (activeId != null) {
+                put("activeId", activeId)
+            } else {
+                put("activeId", JSONObject.NULL)
+            }
+            val array = JSONArray()
+            for (item in list) {
+                array.put(
+                    JSONObject().apply {
+                        put("id", item.id)
+                        put("name", item.name)
+                        put("type", item.type.name)
+                        put("m3uUrl", item.m3uUrl)
+                        put("serverUrl", item.serverUrl)
+                        put("username", item.username)
+                        put("password", item.password)
+                        put("createdAt", item.createdAt)
+                        put("lastUsedAt", item.lastUsedAt)
+                    }
+                )
+            }
+            put("playlists", array)
+        }
+
+        try {
+            temp.writeText(root.toString(), Charsets.UTF_8)
+            if (!temp.renameTo(target)) {
+                if (target.exists()) {
+                    target.delete()
+                }
+                if (!temp.renameTo(target)) {
+                    temp.copyTo(target, overwrite = true)
+                    temp.delete()
+                }
+            }
+        } catch (e: Exception) {
+            runCatching { temp.delete() }
+            throw e
+        }
+    }
+
+    companion object {
+        private const val FILE_NAME = "playlists.json"
+
+        fun hostOf(url: String): String {
+            val trimmed = url.trim()
+            if (trimmed.isEmpty()) return ""
+
+            val withScheme = if (trimmed.contains("://")) trimmed else "http://$trimmed"
+            val parsedHost = runCatching { Uri.parse(withScheme).host }.getOrNull()
+            if (!parsedHost.isNullOrBlank()) {
+                return parsedHost
+            }
+
+            val withoutScheme = trimmed.substringAfter("://", trimmed)
+            val authority = withoutScheme
+                .substringBefore('/')
+                .substringBefore('?')
+                .substringBefore('#')
+                .substringAfterLast('@')
+
+            return if (authority.startsWith("[")) {
+                val endBracket = authority.indexOf(']')
+                if (endBracket >= 0) authority.substring(0, endBracket + 1) else authority
+            } else {
+                authority.substringBefore(':')
+            }
+        }
     }
 }
