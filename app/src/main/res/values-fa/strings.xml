@@ -67,6 +67,21 @@
     <string name="add_playlist_saved">لیست پخش ذخیره شد</string>
     <string name="error_save_playlist">خطا در ذخیره لیست پخش</string>
 
+    <!-- لیست‌ها -->
+    <string name="playlists_title">لیست‌ها</string>
+    <string name="playlists_empty">هنوز لیستی اضافه نشده است. اولین لیست خود را اضافه کنید.</string>
+    <string name="playlist_active_badge">فعال</string>
+    <string name="playlist_type_m3u">M3U</string>
+    <string name="playlist_type_xtream">Xtream</string>
+    <string name="action_edit">ویرایش</string>
+    <string name="action_delete">حذف</string>
+    <string name="playlist_edit_title">ویرایش لیست پخش</string>
+    <string name="playlist_delete_title">حذف لیست پخش</string>
+    <string name="playlist_delete_message">«%1$s» حذف شود؟ این کار قابل بازگشت نیست.</string>
+    <string name="playlist_updated">لیست پخش به‌روز شد</string>
+    <string name="playlist_deleted">لیست پخش حذف شد</string>
+    <string name="playlist_set_active">«%1$s» فعال شد</string>
+
     <!-- کانال‌ها -->
     <string name="channels_loading">در حال بارگذاری...</string>
     <string name="channels_empty_no_playlist">اول یک لیست پخش اضافه کنید</string>
