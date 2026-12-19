@@ -93,4 +93,7 @@
     <string name="error_timeout">زمان اتصال به پایان رسید. دوباره تلاش کنید</string>
     <string name="error_http_code">خطای سرور (کد HTTP %1$d)</string>
     <string name="error_invalid_playlist_format">فرمت لیست پخش نامعتبر است</string>
+
+    <!-- پلیر -->
+    <string name="player_error_unplayable">این کانال پخش نشد. ممکن است آدرس یا فرمت آن پشتیبانی نشود</string>
 </resources>
