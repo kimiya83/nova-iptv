@@ -1,6 +1,5 @@
 package com.novaiptv.app.ui.player
 
-import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
@@ -11,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,56 +32,18 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.novaiptv.app.player.DecodeMode
 import com.novaiptv.app.player.PlaySource
 import com.novaiptv.app.player.VlcEngine
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import java.net.SocketTimeoutException
-import java.net.UnknownHostException
-import java.util.concurrent.TimeUnit
-import javax.net.ssl.SSLException
 import org.videolan.libvlc.MediaPlayer
 import org.videolan.libvlc.util.VLCVideoLayout
 
-private const val TAG = "NOVA_VLC"
-
-/** لینک را مستقل از VLC تست می‌کند تا علت خطا روی صفحه نمایش داده شود. */
-private suspend fun probe(url: String): String = withContext(Dispatchers.IO) {
-    try {
-        val client = OkHttpClient.Builder()
-            .connectTimeout(8, TimeUnit.SECONDS)
-            .readTimeout(8, TimeUnit.SECONDS)
-            .build()
-        val request = Request.Builder()
-            .url(url)
-            .header("User-Agent", "VLC/3.0.20 LibVLC/3.0.20")
-            .build()
-        client.newCall(request).execute().use { r ->
-            val head = r.peekBody(64).string().trim().take(12)
-            val type = r.header("Content-Type") ?: "?"
-            if (r.isSuccessful) "OK (HTTP ${r.code}) type=$type start=$head"
-            else "HTTP ${r.code} ${r.message}"
-        }
-    } catch (e: UnknownHostException) {
-        "DNS failed: no internet or domain blocked"
-    } catch (e: SocketTimeoutException) {
-        "Timeout: server not responding"
-    } catch (e: SSLException) {
-        "SSL error: ${e.message}"
-    } catch (e: Exception) {
-        "${e.javaClass.simpleName}: ${e.message}"
-    }
-}
-
 /**
- * بالا/پایین ریموت = تعویض کیفیت
+ * بالا/پایین = تعویض کیفیت
+ * چپ = تعویض حالت دیکود (HW / HW+Texture / SW) برای رفع خط روی تصویر
  * OK = نمایش/مخفی کردن اطلاعات
- * Back = توسط BackHandler در MainActivity مدیریت می‌شود
- *
- * ترتیب تلاش بعد از خطا: همان منبع با دیکود سخت‌افزاری ← همان منبع با دیکود نرم‌افزاری ← منبع بعدی
+ * Back = توسط BackHandler در MainActivity
  */
 @Composable
 fun PlayerScreen(
@@ -97,11 +59,9 @@ fun PlayerScreen(
     var allFailed by remember { mutableStateOf(false) }
     var failedCount by remember { mutableIntStateOf(0) }
     var showInfo by remember { mutableStateOf(true) }
-    var useHw by remember { mutableStateOf(true) }
-    var retryKey by remember { mutableIntStateOf(0) }
-    var diag by remember { mutableStateOf("") }
+    var mode by remember { mutableStateOf(VlcEngine.mode(context)) }
 
-    val layout = remember {
+    val layout = remember(mode) {
         VLCVideoLayout(context).apply { keepScreenOn = true }
     }
     val player = remember { VlcEngine.player(context) }
@@ -111,12 +71,17 @@ fun PlayerScreen(
         index = (index + step + sources.size) % sources.size
         allFailed = false
         failedCount = 0
-        useHw = true
-        retryKey++ // حتی با یک منبع هم دوباره تلاش می‌کند
     }
 
+    fun nextMode() {
+        val all = DecodeMode.values()
+        val m = all[(mode.ordinal + 1) % all.size]
+        VlcEngine.setMode(context, m)
+        mode = m
+    }
+
+    // رویدادهای پلیر (فقط یک بار)
     DisposableEffect(Unit) {
-        player.attachViews(layout, null, false, false)
         player.setEventListener(object : MediaPlayer.EventListener {
             override fun onEvent(event: MediaPlayer.Event) {
                 when (event.type) {
@@ -128,21 +93,11 @@ fun PlayerScreen(
                         allFailed = false
                     }
                     MediaPlayer.Event.EncounteredError -> {
-                        Log.e(
-                            TAG,
-                            "error idx=$index hw=$useHw url=${sources.getOrNull(index)?.url}"
-                        )
-                        if (useHw) {
-                            // اول همین منبع را با دیکود نرم‌افزاری امتحان کن
-                            useHw = false
+                        failedCount += 1
+                        if (failedCount >= sources.size) {
+                            allFailed = true
                         } else {
-                            useHw = true
-                            failedCount += 1
-                            if (failedCount >= sources.size) {
-                                allFailed = true
-                            } else {
-                                index = (index + 1) % sources.size
-                            }
+                            index = (index + 1) % sources.size
                         }
                     }
                     else -> Unit
@@ -151,15 +106,21 @@ fun PlayerScreen(
         })
         onDispose {
             player.setEventListener(null)
-            player.detachViews()
             VlcEngine.stop()
         }
     }
 
-    LaunchedEffect(index, useHw, retryKey) {
+    // اتصال تصویر؛ با عوض شدن حالت، دوباره ساخته می‌شه
+    DisposableEffect(layout) {
+        player.attachViews(layout, null, false, mode.textureView)
+        onDispose { player.detachViews() }
+    }
+
+    // پخش منبع فعلی (و پخش دوباره وقتی حالت دیکود عوض شد)
+    LaunchedEffect(index, mode) {
         if (sources.isNotEmpty()) {
             showInfo = true
-            VlcEngine.play(context, sources[index].url, useHw)
+            VlcEngine.play(context, sources[index].url)
             delay(3000)
             showInfo = false
         }
@@ -176,7 +137,7 @@ fun PlayerScreen(
                 Lifecycle.Event.ON_START -> {
                     if (wasStopped && sources.isNotEmpty()) {
                         wasStopped = false
-                        VlcEngine.play(context, sources[index].url, useHw)
+                        VlcEngine.play(context, sources[index].url)
                     }
                 }
                 else -> Unit
@@ -184,15 +145,6 @@ fun PlayerScreen(
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    LaunchedEffect(allFailed) {
-        if (allFailed) {
-            diag = "Checking links..."
-            diag = sources.map { "${it.label}: ${probe(it.url)}" }.joinToString("\n")
-        } else {
-            diag = ""
-        }
     }
 
     LaunchedEffect(Unit) {
@@ -216,6 +168,10 @@ fun PlayerScreen(
                             changeSource(-1)
                             true
                         }
+                        Key.DirectionLeft -> {
+                            nextMode()
+                            true
+                        }
                         Key.DirectionCenter, Key.Enter -> {
                             showInfo = !showInfo
                             true
@@ -227,11 +183,19 @@ fun PlayerScreen(
             .focusRequester(focus)
             .focusable()
     ) {
-        AndroidView(factory = { layout }, modifier = Modifier.fillMaxSize())
+        key(layout) {
+            AndroidView(factory = { layout }, modifier = Modifier.fillMaxSize())
+        }
 
         if (showInfo && sources.isNotEmpty()) {
+            val label = sources[index].label
+            val infoText = listOfNotNull(
+                title,
+                if (label.isEmpty()) null else label,
+                mode.label
+            ).joinToString("  •  ")
             Text(
-                text = "$title  •  ${sources[index].label}",
+                text = infoText,
                 color = Color.White,
                 fontSize = 20.sp,
                 modifier = Modifier
@@ -255,18 +219,6 @@ fun PlayerScreen(
                 color = Color.White,
                 fontSize = 20.sp,
                 modifier = Modifier.align(Alignment.Center)
-            )
-        }
-        if (allFailed && diag.isNotEmpty()) {
-            Text(
-                text = diag,
-                color = Color(0xFFFFD54F),
-                fontSize = 14.sp,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(32.dp)
-                    .background(Color.Black.copy(alpha = 0.6f))
-                    .padding(12.dp)
             )
         }
     }
