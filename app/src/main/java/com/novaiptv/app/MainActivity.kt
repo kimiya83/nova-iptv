@@ -20,7 +20,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -40,9 +39,7 @@ import com.novaiptv.app.ui.addplaylist.AddPlaylistScreen
 import com.novaiptv.app.ui.channels.ChannelListScreen
 import com.novaiptv.app.ui.history.HistoryScreen
 import com.novaiptv.app.ui.home.HomeScreen
-import com.novaiptv.app.ui.player.PlayerChannel
 import com.novaiptv.app.ui.player.PlayerScreen
-import com.novaiptv.app.ui.player.buildPlayerChannels
 import com.novaiptv.app.ui.playlists.PlaylistsScreen
 import com.novaiptv.app.ui.search.SearchScreen
 import com.novaiptv.app.ui.settings.SettingsScreen
@@ -60,9 +57,6 @@ private enum class Screen {
     HISTORY,
     PLAYER
 }
-
-/** یک کانال در صف پخش، همراه با لیستی که از آن آمده (برای تاریخچه). */
-private data class QueueItem(val playlistId: String, val channel: Channel)
 
 class MainActivity : AppCompatActivity() {
 
@@ -92,22 +86,13 @@ class MainActivity : AppCompatActivity() {
             var selectedChannelUrl by rememberSaveable { mutableStateOf("") }
             var crashText by remember { mutableStateOf(crashPrefs.getString("last", null)) }
 
-            // صف پخش: لیستی که کاربر از آن کانال را باز کرده و اندیس شروع
-            var playerQueue by remember { mutableStateOf<List<QueueItem>>(emptyList()) }
-            var playerStartIndex by remember { mutableIntStateOf(0) }
-
-            val playQueue: (Screen, List<QueueItem>, Int) -> Unit = { fromScreen, queue, index ->
-                val item = queue.getOrNull(index)
-                if (item != null) {
-                    playerReturnScreen = fromScreen
-                    playerQueue = queue
-                    playerStartIndex = index
-                    selectedChannelTitle = item.channel.name
-                    selectedChannelUrl = item.channel.url
-                    currentScreen = Screen.PLAYER
-                    coroutineScope.launch {
-                        userDataRepository.addToHistory(item.playlistId, item.channel)
-                    }
+            val playChannel: (Screen, String, Channel) -> Unit = { fromScreen, playlistId, channel ->
+                playerReturnScreen = fromScreen
+                selectedChannelTitle = channel.name
+                selectedChannelUrl = channel.url
+                currentScreen = Screen.PLAYER
+                coroutineScope.launch {
+                    userDataRepository.addToHistory(playlistId, channel)
                 }
             }
 
@@ -188,8 +173,6 @@ class MainActivity : AppCompatActivity() {
                             )
                         }
                         Screen.PLAYLISTS -> {
-                            // TODO: Call userDataRepository.removeFavoritesOfPlaylist(deletedId)
-                            // once PlaylistsScreen exposes an onPlaylistDeleted callback.
                             PlaylistsScreen(
                                 playlistRepository = playlistRepository,
                                 onBackClick = { currentScreen = Screen.HOME },
@@ -278,15 +261,11 @@ class MainActivity : AppCompatActivity() {
                                     addPlaylistReturnScreen = Screen.CHANNELS
                                     currentScreen = Screen.ADD_PLAYLIST
                                 },
-                                onChannelClick = { channels, index ->
-                                    val pid = playlistRepository.activeId.value
+                                onChannelClick = { channel ->
+                                    val activePlaylistId = playlistRepository.activeId.value
                                         ?: playlistRepository.playlists.value.firstOrNull()?.id
                                         ?: ""
-                                    playQueue(
-                                        Screen.CHANNELS,
-                                        channels.map { QueueItem(pid, it) },
-                                        index
-                                    )
+                                    playChannel(Screen.CHANNELS, activePlaylistId, channel)
                                 },
                                 playlistRepository = playlistRepository,
                                 userDataRepository = userDataRepository
@@ -299,12 +278,8 @@ class MainActivity : AppCompatActivity() {
                                     addPlaylistReturnScreen = Screen.SEARCH
                                     currentScreen = Screen.ADD_PLAYLIST
                                 },
-                                onChannelClick = { playlistId, channels, index ->
-                                    playQueue(
-                                        Screen.SEARCH,
-                                        channels.map { QueueItem(playlistId, it) },
-                                        index
-                                    )
+                                onChannelClick = { playlistId, channel ->
+                                    playChannel(Screen.SEARCH, playlistId, channel)
                                 },
                                 playlistRepository = playlistRepository,
                                 userDataRepository = userDataRepository
@@ -314,18 +289,12 @@ class MainActivity : AppCompatActivity() {
                             HistoryScreen(
                                 onBackClick = { currentScreen = Screen.HOME },
                                 onChannelClick = { savedChannel ->
-                                    val saved = userDataRepository.history.value
-                                    val queue = saved.map {
-                                        QueueItem(
-                                            it.playlistId,
-                                            Channel(name = it.name, url = it.url, group = it.group)
-                                        )
-                                    }
-                                    playQueue(
-                                        Screen.HISTORY,
-                                        queue,
-                                        saved.indexOf(savedChannel).coerceAtLeast(0)
+                                    val channel = Channel(
+                                        name = savedChannel.name,
+                                        url = savedChannel.url,
+                                        group = savedChannel.group
                                     )
+                                    playChannel(Screen.HISTORY, savedChannel.playlistId, channel)
                                 },
                                 userDataRepository = userDataRepository,
                                 playlistRepository = playlistRepository
@@ -333,40 +302,11 @@ class MainActivity : AppCompatActivity() {
                         }
                         Screen.PLAYER -> {
                             if (selectedChannelUrl.isNotEmpty()) {
-                                val queue = playerQueue
-                                val playerChannels = remember(queue, selectedChannelUrl) {
-                                    if (queue.isNotEmpty()) {
-                                        buildPlayerChannels(
-                                            items = queue,
-                                            title = { it.channel.name },
-                                            url = { it.channel.url }
-                                        )
-                                    } else {
-                                        // بعد از بازسازی اکتیویتی صف از بین می‌رود؛ فقط همان کانال
-                                        listOf(
-                                            PlayerChannel(
-                                                number = 1,
-                                                title = selectedChannelTitle,
-                                                sources = listOf(
-                                                    PlaySource(selectedChannelUrl, selectedChannelTitle)
-                                                )
-                                            )
-                                        )
-                                    }
-                                }
                                 PlayerScreen(
-                                    channels = playerChannels,
-                                    startIndex = playerStartIndex,
-                                    onChannelChanged = { index ->
-                                        queue.getOrNull(index)?.let { item ->
-                                            coroutineScope.launch {
-                                                userDataRepository.addToHistory(
-                                                    item.playlistId,
-                                                    item.channel
-                                                )
-                                            }
-                                        }
-                                    }
+                                    title = selectedChannelTitle,
+                                    sources = listOf(
+                                        PlaySource(selectedChannelUrl, selectedChannelTitle)
+                                    )
                                 )
                             } else {
                                 currentScreen = playerReturnScreen
