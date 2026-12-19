@@ -67,6 +67,21 @@
     <string name="add_playlist_saved">Playlist saved</string>
     <string name="error_save_playlist">Failed to save playlist</string>
 
+    <!-- Playlists -->
+    <string name="playlists_title">Playlists</string>
+    <string name="playlists_empty">No playlists yet. Add your first playlist.</string>
+    <string name="playlist_active_badge">Active</string>
+    <string name="playlist_type_m3u">M3U</string>
+    <string name="playlist_type_xtream">Xtream</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_delete">Delete</string>
+    <string name="playlist_edit_title">Edit Playlist</string>
+    <string name="playlist_delete_title">Delete playlist</string>
+    <string name="playlist_delete_message">Delete \"%1$s\"? This cannot be undone.</string>
+    <string name="playlist_updated">Playlist updated</string>
+    <string name="playlist_deleted">Playlist deleted</string>
+    <string name="playlist_set_active">\"%1$s\" is now active</string>
+
     <!-- Channels -->
     <string name="channels_loading">Loading...</string>
     <string name="channels_empty_no_playlist">Please add a playlist first</string>
