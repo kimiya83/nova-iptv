@@ -12,17 +12,15 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
 
-/** دلیل شکست پخش؛ UI از روی این نوع، پیام فارسی/انگلیسی را انتخاب می‌کند. */
-sealed interface PlayError {
-    data object NoNetwork : PlayError
-    data object Timeout : PlayError
-    data class Http(val code: Int) : PlayError
-    data object Unplayable : PlayError
+/** دلیل شکست پخش. */
+sealed class PlayError {
+    object NoNetwork : PlayError()
+    object Timeout : PlayError()
+    object Unplayable : PlayError()
+    class Http(val code: Int) : PlayError()
 }
 
 object PlayerDiagnostics {
-
-    private const val USER_AGENT = "VLC/3.0.18 LibVLC/3.0.18"
 
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(6, TimeUnit.SECONDS)
@@ -32,17 +30,17 @@ object PlayerDiagnostics {
         .build()
 
     fun isOnline(context: Context): Boolean {
-        val cm = context.applicationContext
-            .getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-            ?: return true
-        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
-        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        return try {
+            val cm = context.applicationContext
+                .getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+            caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        } catch (e: Exception) {
+            true
+        }
     }
 
-    /**
-     * LibVLC کد خطای دقیق نمی‌دهد، پس بعد از شکست پخش یک درخواست سبک
-     * (فقط هدر پاسخ) به همان آدرس می‌زنیم تا دلیل واقعی معلوم شود.
-     */
+    /** بعد از شکست پخش، با یک درخواست سبک (فقط هدر) دلیل را حدس می‌زند. */
     suspend fun classify(context: Context, url: String): PlayError =
         withContext(Dispatchers.IO) {
             if (!isOnline(context)) return@withContext PlayError.NoNetwork
@@ -52,7 +50,7 @@ object PlayerDiagnostics {
             try {
                 val request = Request.Builder()
                     .url(url)
-                    .header("User-Agent", USER_AGENT)
+                    .header("User-Agent", "VLC/3.0.18 LibVLC/3.0.18")
                     .build()
                 client.newCall(request).execute().use { response ->
                     val code = response.code
