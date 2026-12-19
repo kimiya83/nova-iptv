@@ -1,5 +1,6 @@
 package com.novaiptv.app.ui.channels
 
+import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -27,11 +28,13 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +46,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -68,6 +72,7 @@ import com.novaiptv.app.data.ChannelErrorType
 import com.novaiptv.app.data.ChannelRepository
 import com.novaiptv.app.data.playlist.Playlist
 import com.novaiptv.app.data.playlist.PlaylistRepository
+import com.novaiptv.app.data.user.UserDataRepository
 import com.novaiptv.app.localization.LocaleFormatter
 import com.novaiptv.app.ui.components.NovaPillButton
 import com.novaiptv.app.ui.theme.NovaBackground
@@ -75,8 +80,11 @@ import com.novaiptv.app.ui.theme.NovaBackgroundElevated
 import com.novaiptv.app.ui.theme.NovaError
 import com.novaiptv.app.ui.theme.NovaTextPrimary
 import com.novaiptv.app.ui.theme.NovaTextSecondary
+import kotlinx.coroutines.launch
 
 private val NeonCyanAccent = Color(0xFF00E5FF)
+private const val GROUP_ALL = ""
+private const val GROUP_FAVORITES = "__nova_favorites__"
 
 private sealed interface ChannelListUiState {
     data object Loading : ChannelListUiState
@@ -94,14 +102,19 @@ private sealed interface ChannelListUiState {
     ) : ChannelListUiState
 }
 
+/**
+ * [onChannelClick] لیست کانال‌های نمایش‌داده‌شده (بعد از فیلتر گروه/علاقه‌مندی)
+ * و اندیس کانال انتخاب‌شده را می‌دهد تا پلیر بتواند کانال بعدی/قبلی را پخش کند.
+ */
 @Composable
 fun ChannelListScreen(
     onBackClick: () -> Unit,
     onAddPlaylistClick: () -> Unit,
-    onChannelClick: (Channel) -> Unit,
+    onChannelClick: (List<Channel>, Int) -> Unit,
     modifier: Modifier = Modifier,
     playlistRepository: PlaylistRepository? = null,
-    channelRepository: ChannelRepository? = null
+    channelRepository: ChannelRepository? = null,
+    userDataRepository: UserDataRepository? = null
 ) {
     val context = LocalContext.current
     val playlistsRepo = playlistRepository ?: remember(context) {
@@ -110,10 +123,15 @@ fun ChannelListScreen(
     val channelsRepo = channelRepository ?: remember(context) {
         ChannelRepository(context.applicationContext)
     }
+    val userRepo = userDataRepository ?: remember(context) {
+        UserDataRepository(context.applicationContext)
+    }
+    val coroutineScope = rememberCoroutineScope()
 
     val playlists by playlistsRepo.playlists.collectAsState()
     val activeId by playlistsRepo.activeId.collectAsState()
     val isLoaded by playlistsRepo.isLoaded.collectAsState()
+    val favorites by userRepo.favorites.collectAsState()
 
     val activePlaylist = remember(playlists, activeId) {
         playlists.firstOrNull { it.id == activeId } ?: playlists.firstOrNull()
@@ -129,10 +147,18 @@ fun ChannelListScreen(
         activePlaylist?.let { "${it.id}|${it.resolvedUrl()}" }
     }
 
+    val activeFavoriteUrls = remember(favorites, activePlaylist?.id) {
+        val pid = activePlaylist?.id ?: return@remember emptySet<String>()
+        favorites.asSequence()
+            .filter { it.playlistId == pid }
+            .map { it.url }
+            .toSet()
+    }
+
     var uiState by remember { mutableStateOf<ChannelListUiState>(ChannelListUiState.Loading) }
     var reloadTrigger by remember { mutableIntStateOf(0) }
     var forceRefresh by remember { mutableStateOf(false) }
-    var selectedGroup by rememberSaveable { mutableStateOf("") }
+    var selectedGroup by rememberSaveable { mutableStateOf(GROUP_ALL) }
 
     val backFocus = remember { FocusRequester() }
     val actionFocus = remember { FocusRequester() }
@@ -143,6 +169,18 @@ fun ChannelListScreen(
     LaunchedEffect(playlistsRepo) {
         if (!playlistsRepo.isLoaded.value) {
             playlistsRepo.load()
+        }
+    }
+
+    LaunchedEffect(userRepo) {
+        if (!userRepo.isLoaded.value) {
+            userRepo.load()
+        }
+    }
+
+    LaunchedEffect(activeFavoriteUrls, selectedGroup) {
+        if (selectedGroup == GROUP_FAVORITES && activeFavoriteUrls.isEmpty()) {
+            selectedGroup = GROUP_ALL
         }
     }
 
@@ -170,8 +208,11 @@ fun ChannelListScreen(
                     .filter { it.isNotBlank() }
                     .distinct()
                     .toList()
-                if (selectedGroup.isNotEmpty() && selectedGroup !in groups) {
-                    selectedGroup = ""
+                if (selectedGroup != GROUP_ALL &&
+                    selectedGroup != GROUP_FAVORITES &&
+                    selectedGroup !in groups
+                ) {
+                    selectedGroup = GROUP_ALL
                 }
                 uiState = ChannelListUiState.Loaded(
                     playlist = targetPlaylist,
@@ -210,13 +251,20 @@ fun ChannelListScreen(
         else -> activePlaylist?.name ?: stringResource(R.string.tile_live_stream)
     }
 
-    val filteredChannels: List<Channel> = remember(uiState, selectedGroup) {
+    val filteredChannels: List<Channel> = remember(uiState, selectedGroup, activeFavoriteUrls) {
         val loaded = uiState as? ChannelListUiState.Loaded
         when {
-            loaded == null -> emptyList<Channel>()
-            selectedGroup.isEmpty() -> loaded.channels
+            loaded == null -> emptyList()
+            selectedGroup == GROUP_ALL -> loaded.channels
+            selectedGroup == GROUP_FAVORITES ->
+                loaded.channels.filter { it.url in activeFavoriteUrls }
             else -> loaded.channels.filter { it.group == selectedGroup }
         }
+    }
+
+    val hasFavoriteChip = remember(uiState, activeFavoriteUrls) {
+        val loaded = uiState as? ChannelListUiState.Loaded
+        loaded != null && loaded.channels.any { it.url in activeFavoriteUrls }
     }
 
     Box(
@@ -244,7 +292,7 @@ fun ChannelListScreen(
                     is ChannelListUiState.NoPlaylist,
                     is ChannelListUiState.Error -> actionFocus
                     is ChannelListUiState.Loaded -> when {
-                        state.groups.isNotEmpty() -> allGroupFocus
+                        state.groups.isNotEmpty() || hasFavoriteChip -> allGroupFocus
                         filteredChannels.isNotEmpty() -> firstChannelFocus
                         else -> backFocus
                     }
@@ -398,7 +446,8 @@ fun ChannelListScreen(
                 }
 
                 is ChannelListUiState.Loaded -> {
-                    if (state.groups.isNotEmpty()) {
+                    val showGroupBar = state.groups.isNotEmpty() || hasFavoriteChip
+                    if (showGroupBar) {
                         LazyRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -407,8 +456,8 @@ fun ChannelListScreen(
                             item(key = "group_all") {
                                 GroupFilterChip(
                                     text = stringResource(R.string.channels_group_all),
-                                    selected = selectedGroup.isEmpty(),
-                                    onClick = { selectedGroup = "" },
+                                    selected = selectedGroup == GROUP_ALL,
+                                    onClick = { selectedGroup = GROUP_ALL },
                                     modifier = Modifier
                                         .focusRequester(allGroupFocus)
                                         .focusProperties {
@@ -418,6 +467,21 @@ fun ChannelListScreen(
                                             }
                                         }
                                 )
+                            }
+                            if (hasFavoriteChip) {
+                                item(key = "group_favorites") {
+                                    GroupFilterChip(
+                                        text = stringResource(R.string.channels_group_favorites),
+                                        selected = selectedGroup == GROUP_FAVORITES,
+                                        onClick = { selectedGroup = GROUP_FAVORITES },
+                                        modifier = Modifier.focusProperties {
+                                            up = backFocus
+                                            if (filteredChannels.isNotEmpty()) {
+                                                down = firstChannelFocus
+                                            }
+                                        }
+                                    )
+                                }
                             }
                             items(
                                 items = state.groups,
@@ -460,11 +524,12 @@ fun ChannelListScreen(
                                 items = filteredChannels,
                                 key = { index, channel -> "${index}_${channel.url}_${channel.name}" }
                             ) { index, channel ->
-                                val itemModifier = if (index == 0) {
+                                val isFav = channel.url in activeFavoriteUrls
+                                val rowModifier = if (index == 0) {
                                     Modifier
                                         .focusRequester(firstChannelFocus)
                                         .focusProperties {
-                                            up = if (state.groups.isNotEmpty()) {
+                                            up = if (showGroupBar) {
                                                 allGroupFocus
                                             } else {
                                                 backFocus
@@ -473,12 +538,44 @@ fun ChannelListScreen(
                                 } else {
                                     Modifier
                                 }
+                                val starModifier = if (index == 0) {
+                                    Modifier.focusProperties {
+                                        up = if (showGroupBar) {
+                                            allGroupFocus
+                                        } else {
+                                            backFocus
+                                        }
+                                    }
+                                } else {
+                                    Modifier
+                                }
 
                                 ChannelRowItem(
                                     indexText = LocaleFormatter.formatNumber(context, index + 1),
                                     channel = channel,
-                                    onClick = { onChannelClick(channel) },
-                                    modifier = itemModifier
+                                    isFavorite = isFav,
+                                    onClick = { onChannelClick(filteredChannels, index) },
+                                    onToggleFavorite = {
+                                        coroutineScope.launch {
+                                            val added = userRepo.toggleFavorite(
+                                                state.playlist.id,
+                                                channel
+                                            )
+                                            Toast.makeText(
+                                                context,
+                                                context.getString(
+                                                    if (added) {
+                                                        R.string.favorite_added
+                                                    } else {
+                                                        R.string.favorite_removed
+                                                    }
+                                                ),
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                    },
+                                    rowModifier = rowModifier,
+                                    starModifier = starModifier
                                 )
                             }
                         }
@@ -562,23 +659,26 @@ private fun GroupFilterChip(
 private fun ChannelRowItem(
     indexText: String,
     channel: Channel,
+    isFavorite: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    onToggleFavorite: () -> Unit,
+    rowModifier: Modifier = Modifier,
+    starModifier: Modifier = Modifier
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isFocused by interactionSource.collectIsFocusedAsState()
-    val shape = RoundedCornerShape(14.dp)
+    val rowInteractionSource = remember { MutableInteractionSource() }
+    val isRowFocused by rowInteractionSource.collectIsFocusedAsState()
+    val rowShape = RoundedCornerShape(14.dp)
 
-    val scale by animateFloatAsState(
-        targetValue = if (isFocused) 1.015f else 1f,
+    val rowScale by animateFloatAsState(
+        targetValue = if (isRowFocused) 1.015f else 1f,
         label = "channel_row_scale"
     )
-    val borderColor by animateColorAsState(
-        targetValue = if (isFocused) NeonCyanAccent else NovaTextSecondary.copy(alpha = 0.22f),
+    val rowBorderColor by animateColorAsState(
+        targetValue = if (isRowFocused) NeonCyanAccent else NovaTextSecondary.copy(alpha = 0.22f),
         label = "channel_row_border"
     )
-    val containerColor by animateColorAsState(
-        targetValue = if (isFocused) {
+    val rowContainerColor by animateColorAsState(
+        targetValue = if (isRowFocused) {
             NeonCyanAccent.copy(alpha = 0.14f)
         } else {
             NovaBackgroundElevated.copy(alpha = 0.60f)
@@ -586,72 +686,141 @@ private fun ChannelRowItem(
         label = "channel_row_bg"
     )
 
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .scale(scale)
-            .shadow(
-                elevation = if (isFocused) 12.dp else 0.dp,
-                shape = shape,
-                ambientColor = NeonCyanAccent,
-                spotColor = NeonCyanAccent
-            )
-            .clip(shape)
-            .background(color = containerColor, shape = shape)
-            .border(
-                width = if (isFocused) 2.dp else 1.dp,
-                color = borderColor,
-                shape = shape
-            )
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                role = Role.Button,
-                onClick = onClick
-            )
-            .padding(horizontal = 20.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = indexText,
-            style = MaterialTheme.typography.titleMedium.copy(
-                fontWeight = FontWeight.Bold
-            ),
-            color = if (isFocused) NeonCyanAccent else NovaTextSecondary,
-            modifier = Modifier.width(54.dp)
-        )
+    val starInteractionSource = remember { MutableInteractionSource() }
+    val isStarFocused by starInteractionSource.collectIsFocusedAsState()
+    val starShape = RoundedCornerShape(14.dp)
 
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+    val starScale by animateFloatAsState(
+        targetValue = if (isStarFocused) 1.08f else 1f,
+        label = "channel_star_scale"
+    )
+    val starBorderColor by animateColorAsState(
+        targetValue = when {
+            isStarFocused -> NeonCyanAccent
+            isFavorite -> NeonCyanAccent.copy(alpha = 0.45f)
+            else -> NovaTextSecondary.copy(alpha = 0.22f)
+        },
+        label = "channel_star_border"
+    )
+    val starContainerColor by animateColorAsState(
+        targetValue = when {
+            isStarFocused -> NeonCyanAccent.copy(alpha = 0.18f)
+            else -> NovaBackgroundElevated.copy(alpha = 0.60f)
+        },
+        label = "channel_star_bg"
+    )
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            modifier = rowModifier
+                .weight(1f)
+                .scale(rowScale)
+                .shadow(
+                    elevation = if (isRowFocused) 12.dp else 0.dp,
+                    shape = rowShape,
+                    ambientColor = NeonCyanAccent,
+                    spotColor = NeonCyanAccent
+                )
+                .clip(rowShape)
+                .background(color = rowContainerColor, shape = rowShape)
+                .border(
+                    width = if (isRowFocused) 2.dp else 1.dp,
+                    color = rowBorderColor,
+                    shape = rowShape
+                )
+                .clickable(
+                    interactionSource = rowInteractionSource,
+                    indication = null,
+                    role = Role.Button,
+                    onClick = onClick
+                )
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = channel.name,
+                text = indexText,
                 style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = if (isFocused) FontWeight.Bold else FontWeight.SemiBold
+                    fontWeight = FontWeight.Bold
                 ),
-                color = NovaTextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                color = if (isRowFocused) NeonCyanAccent else NovaTextSecondary,
+                modifier = Modifier.width(54.dp)
             )
-            if (channel.group.isNotEmpty()) {
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
                 Text(
-                    text = channel.group,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (isFocused) NeonCyanAccent.copy(alpha = 0.9f) else NovaTextSecondary,
+                    text = channel.name,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = if (isRowFocused) FontWeight.Bold else FontWeight.SemiBold
+                    ),
+                    color = NovaTextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (channel.group.isNotEmpty()) {
+                    Text(
+                        text = channel.group,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (isRowFocused) {
+                            NeonCyanAccent.copy(alpha = 0.9f)
+                        } else {
+                            NovaTextSecondary
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Icon(
+                imageVector = Icons.Outlined.PlayArrow,
+                contentDescription = null,
+                tint = if (isRowFocused) NeonCyanAccent else NovaTextSecondary,
+                modifier = Modifier.size(26.dp)
+            )
         }
 
-        Spacer(modifier = Modifier.width(12.dp))
-
-        Icon(
-            imageVector = Icons.Outlined.PlayArrow,
-            contentDescription = null,
-            tint = if (isFocused) NeonCyanAccent else NovaTextSecondary,
-            modifier = Modifier.size(26.dp)
-        )
+        Box(
+            modifier = starModifier
+                .size(54.dp)
+                .scale(starScale)
+                .shadow(
+                    elevation = if (isStarFocused) 12.dp else 0.dp,
+                    shape = starShape,
+                    ambientColor = NeonCyanAccent,
+                    spotColor = NeonCyanAccent
+                )
+                .clip(starShape)
+                .background(color = starContainerColor, shape = starShape)
+                .border(
+                    width = if (isStarFocused) 2.dp else 1.dp,
+                    color = starBorderColor,
+                    shape = starShape
+                )
+                .clickable(
+                    interactionSource = starInteractionSource,
+                    indication = null,
+                    role = Role.Button,
+                    onClick = onToggleFavorite
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = if (isFavorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                contentDescription = stringResource(
+                    if (isFavorite) R.string.favorite_remove else R.string.favorite_add
+                ),
+                tint = if (isFavorite || isStarFocused) NeonCyanAccent else NovaTextSecondary,
+                modifier = Modifier.size(26.dp)
+            )
+        }
     }
 }
