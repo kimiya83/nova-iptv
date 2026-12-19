@@ -1,6 +1,5 @@
 package com.novaiptv.app.ui.addplaylist
 
-import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -41,7 +40,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,7 +53,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -71,9 +68,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.novaiptv.app.R
-import com.novaiptv.app.data.Playlist
-import com.novaiptv.app.data.PlaylistRepository
-import com.novaiptv.app.data.PlaylistType
+import com.novaiptv.app.data.playlist.Playlist
+import com.novaiptv.app.data.playlist.PlaylistType
 import com.novaiptv.app.ui.components.NovaPillButton
 import com.novaiptv.app.ui.theme.NovaBackground
 import com.novaiptv.app.ui.theme.NovaBackgroundElevated
@@ -81,7 +77,6 @@ import com.novaiptv.app.ui.theme.NovaError
 import com.novaiptv.app.ui.theme.NovaIptvTheme
 import com.novaiptv.app.ui.theme.NovaTextPrimary
 import com.novaiptv.app.ui.theme.NovaTextSecondary
-import kotlinx.coroutines.launch
 import java.util.UUID
 
 private val NeonCyanAccent = Color(0xFF00D2EC)
@@ -99,34 +94,36 @@ enum class ValidationError {
 @Composable
 fun AddPlaylistScreen(
     onBackClick: () -> Unit,
-    onPlaylistSaved: () -> Unit,
+    onSave: (Playlist) -> Unit,
     modifier: Modifier = Modifier,
     initialMode: PlaylistMode = PlaylistMode.M3U,
-    playlistRepository: PlaylistRepository? = null
+    initialPlaylist: Playlist? = null
 ) {
-    val context = LocalContext.current
-    val repository = playlistRepository ?: remember(context) {
-        PlaylistRepository(context.applicationContext)
-    }
-    val coroutineScope = rememberCoroutineScope()
     val keyboardController = LocalSoftwareKeyboardController.current
     val scrollState = rememberScrollState()
+    val isEditMode = initialPlaylist != null
+    val formKey = initialPlaylist?.id ?: "new"
 
-    var mode by rememberSaveable { mutableStateOf(initialMode) }
-    var playlistName by rememberSaveable { mutableStateOf("") }
-    var m3uUrl by rememberSaveable { mutableStateOf("") }
-    var serverUrl by rememberSaveable { mutableStateOf("") }
-    var username by rememberSaveable { mutableStateOf("") }
+    val resolvedInitialMode = when (initialPlaylist?.type) {
+        PlaylistType.M3U -> PlaylistMode.M3U
+        PlaylistType.XTREAM -> PlaylistMode.XTREAM
+        null -> initialMode
+    }
+
+    var mode by rememberSaveable(formKey) { mutableStateOf(resolvedInitialMode) }
+    var playlistName by rememberSaveable(formKey) { mutableStateOf(initialPlaylist?.name.orEmpty()) }
+    var m3uUrl by rememberSaveable(formKey) { mutableStateOf(initialPlaylist?.m3uUrl.orEmpty()) }
+    var serverUrl by rememberSaveable(formKey) { mutableStateOf(initialPlaylist?.serverUrl.orEmpty()) }
+    var username by rememberSaveable(formKey) { mutableStateOf(initialPlaylist?.username.orEmpty()) }
     // Keep password in plain remember so it is never persisted in saved state.
-    var password by remember { mutableStateOf("") }
-    var passwordVisible by remember { mutableStateOf(false) }
-    var isSaving by remember { mutableStateOf(false) }
+    var password by remember(formKey) { mutableStateOf(initialPlaylist?.password.orEmpty()) }
+    var passwordVisible by remember(formKey) { mutableStateOf(false) }
 
-    var nameError by remember { mutableStateOf<ValidationError?>(null) }
-    var m3uUrlError by remember { mutableStateOf<ValidationError?>(null) }
-    var serverUrlError by remember { mutableStateOf<ValidationError?>(null) }
-    var usernameError by remember { mutableStateOf<ValidationError?>(null) }
-    var passwordError by remember { mutableStateOf<ValidationError?>(null) }
+    var nameError by remember(formKey) { mutableStateOf<ValidationError?>(null) }
+    var m3uUrlError by remember(formKey) { mutableStateOf<ValidationError?>(null) }
+    var serverUrlError by remember(formKey) { mutableStateOf<ValidationError?>(null) }
+    var usernameError by remember(formKey) { mutableStateOf<ValidationError?>(null) }
+    var passwordError by remember(formKey) { mutableStateOf<ValidationError?>(null) }
 
     val backFocus = remember { FocusRequester() }
     val m3uChipFocus = remember { FocusRequester() }
@@ -139,7 +136,7 @@ fun AddPlaylistScreen(
     val saveFocus = remember { FocusRequester() }
     val cancelFocus = remember { FocusRequester() }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(formKey) {
         runCatching { nameFocus.requestFocus() }
     }
 
@@ -151,32 +148,13 @@ fun AddPlaylistScreen(
         passwordError = null
     }
 
-    fun persistPlaylist(playlist: Playlist) {
-        if (isSaving) return
-        isSaving = true
-        coroutineScope.launch {
-            runCatching {
-                repository.savePlaylist(playlist)
-            }.onSuccess {
-                Toast.makeText(
-                    context,
-                    context.getString(R.string.add_playlist_saved),
-                    Toast.LENGTH_SHORT
-                ).show()
-                onPlaylistSaved()
-            }.onFailure {
-                isSaving = false
-                Toast.makeText(
-                    context,
-                    context.getString(R.string.error_save_playlist),
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
-        }
-    }
-
     fun handleSave() {
         keyboardController?.hide()
+        val now = System.currentTimeMillis()
+        val playlistId = initialPlaylist?.id ?: UUID.randomUUID().toString()
+        val createdAt = initialPlaylist?.createdAt ?: now
+        val lastUsedAt = initialPlaylist?.lastUsedAt ?: now
+
         when (mode) {
             PlaylistMode.M3U -> {
                 val nextNameError = validateRequired(playlistName)
@@ -191,12 +169,14 @@ fun AddPlaylistScreen(
                     nextNameError != null -> runCatching { nameFocus.requestFocus() }
                     nextM3uUrlError != null -> runCatching { m3uUrlFocus.requestFocus() }
                     else -> {
-                        persistPlaylist(
+                        onSave(
                             Playlist(
-                                id = UUID.randomUUID().toString(),
+                                id = playlistId,
                                 name = playlistName.trim(),
                                 type = PlaylistType.M3U,
-                                m3uUrl = m3uUrl.trim()
+                                m3uUrl = m3uUrl.trim(),
+                                createdAt = createdAt,
+                                lastUsedAt = lastUsedAt
                             )
                         )
                     }
@@ -219,14 +199,16 @@ fun AddPlaylistScreen(
                     nextUsernameError != null -> runCatching { usernameFocus.requestFocus() }
                     nextPasswordError != null -> runCatching { passwordFocus.requestFocus() }
                     else -> {
-                        persistPlaylist(
+                        onSave(
                             Playlist(
-                                id = UUID.randomUUID().toString(),
+                                id = playlistId,
                                 name = playlistName.trim(),
                                 type = PlaylistType.XTREAM,
                                 serverUrl = serverUrl.trim().trimEnd('/'),
                                 username = username.trim(),
-                                password = password
+                                password = password,
+                                createdAt = createdAt,
+                                lastUsedAt = lastUsedAt
                             )
                         )
                     }
@@ -274,7 +256,9 @@ fun AddPlaylistScreen(
                 )
                 Spacer(modifier = Modifier.width(24.dp))
                 Text(
-                    text = stringResource(R.string.add_playlist_title),
+                    text = stringResource(
+                        if (isEditMode) R.string.playlist_edit_title else R.string.add_playlist_title
+                    ),
                     style = MaterialTheme.typography.headlineMedium.copy(
                         fontWeight = FontWeight.Bold
                     ),
@@ -796,7 +780,7 @@ private fun AddPlaylistM3uEnPreview() {
         NovaIptvTheme {
             AddPlaylistScreen(
                 onBackClick = {},
-                onPlaylistSaved = {},
+                onSave = {},
                 initialMode = PlaylistMode.M3U
             )
         }
@@ -816,7 +800,7 @@ private fun AddPlaylistM3uFaPreview() {
         NovaIptvTheme {
             AddPlaylistScreen(
                 onBackClick = {},
-                onPlaylistSaved = {},
+                onSave = {},
                 initialMode = PlaylistMode.M3U
             )
         }
@@ -824,40 +808,54 @@ private fun AddPlaylistM3uFaPreview() {
 }
 
 @Preview(
-    name = "Add Playlist Xtream - English (LTR)",
+    name = "Edit Playlist Xtream - English (LTR)",
     locale = "en",
     widthDp = 960,
     heightDp = 540,
     showBackground = true
 )
 @Composable
-private fun AddPlaylistXtreamEnPreview() {
+private fun EditPlaylistXtreamEnPreview() {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         NovaIptvTheme {
             AddPlaylistScreen(
                 onBackClick = {},
-                onPlaylistSaved = {},
-                initialMode = PlaylistMode.XTREAM
+                onSave = {},
+                initialPlaylist = Playlist(
+                    id = "1",
+                    name = "Home Server",
+                    type = PlaylistType.XTREAM,
+                    serverUrl = "http://demo.example.com:8080",
+                    username = "demo_user",
+                    password = "secret"
+                )
             )
         }
     }
 }
 
 @Preview(
-    name = "Add Playlist Xtream - Persian (RTL)",
+    name = "Edit Playlist Xtream - Persian (RTL)",
     locale = "fa",
     widthDp = 960,
     heightDp = 540,
     showBackground = true
 )
 @Composable
-private fun AddPlaylistXtreamFaPreview() {
+private fun EditPlaylistXtreamFaPreview() {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         NovaIptvTheme {
             AddPlaylistScreen(
                 onBackClick = {},
-                onPlaylistSaved = {},
-                initialMode = PlaylistMode.XTREAM
+                onSave = {},
+                initialPlaylist = Playlist(
+                    id = "1",
+                    name = "سرور خانگی",
+                    type = PlaylistType.XTREAM,
+                    serverUrl = "http://demo.example.com:8080",
+                    username = "demo_user",
+                    password = "secret"
+                )
             )
         }
     }
