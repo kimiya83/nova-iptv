@@ -11,11 +11,8 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,10 +41,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -66,16 +60,14 @@ import kotlinx.coroutines.launch
 import org.videolan.libvlc.MediaPlayer
 import org.videolan.libvlc.util.VLCVideoLayout
 
-/** یک کانال قابل پخش؛ [sources] کیفیت‌ها/آدرس‌های جایگزین همان کانال هستند. */
+/** یک کانال قابل پخش؛ sources کیفیت‌ها/آدرس‌های جایگزین همان کانال است. */
 data class PlayerChannel(
     val number: Int,
     val title: String,
     val sources: List<PlaySource>
 )
 
-private val AUTO_RETRY_DELAYS_MS = longArrayOf(2_000, 4_000, 8_000, 15_000, 30_000)
-private const val INFO_VISIBLE_MS = 3_000L
-private const val ZAP_DEBOUNCE_MS = 250L
+private val AUTO_RETRY_DELAYS_MS = longArrayOf(2000L, 4000L, 8000L, 15000L, 30000L)
 
 /** سازگار با فراخوانی قبلی (یک کانال). */
 @Composable
@@ -84,20 +76,14 @@ fun PlayerScreen(
     sources: List<PlaySource>
 ) {
     PlayerScreen(
-        channels = listOf(PlayerChannel(number = 1, title = title, sources = sources)),
+        channels = listOf(PlayerChannel(1, title, sources)),
         startIndex = 0
     )
 }
 
 /**
  * بالا / پایین / CH+ / CH-  = کانال بعدی / قبلی
- * راست  = تعویض کیفیت (اگر چند منبع دارد)
- * چپ    = تعویض حالت دیکود (HW / HW+Texture / SW)
- * OK    = نمایش/مخفی کردن اطلاعات
- * Back  = توسط BackHandler در MainActivity
- *
- * [onChannelChanged] وقتی یک کانال واقعاً شروع به پخش کرد صدا زده می‌شود
- * (برای «آخرین کانال» و «تاریخچه» در مرحلهٔ ۳).
+ * راست = تعویض کیفیت،  چپ = حالت دیکود،  OK = نمایش/مخفی اطلاعات
  */
 @Composable
 fun PlayerScreen(
@@ -121,16 +107,16 @@ fun PlayerScreen(
     var autoAttempt by remember { mutableIntStateOf(0) }
     var playToken by remember { mutableIntStateOf(0) }
     var session by remember { mutableIntStateOf(0) }
-    var failedSession by remember { mutableIntStateOf(-1) }
+    var failureHandled by remember { mutableStateOf(false) }
     var reportedChannel by remember { mutableIntStateOf(-1) }
     var showInfo by remember { mutableStateOf(true) }
     var mode by remember { mutableStateOf(VlcEngine.mode(context)) }
 
     val latestChannels by rememberUpdatedState(channels)
-    val latestOnChannelChanged by rememberUpdatedState(onChannelChanged)
+    val latestCallback by rememberUpdatedState(onChannelChanged)
 
     val channel = channels.getOrNull(channelIndex)
-    val sources = channel?.sources.orEmpty()
+    val sources = channel?.sources ?: emptyList()
 
     val layout = remember(mode) {
         VLCVideoLayout(context).apply { keepScreenOn = true }
@@ -166,33 +152,27 @@ fun PlayerScreen(
         mode = m
     }
 
-    // رویدادهای پلیر (فقط یک بار ثبت می‌شود؛ همه‌چیز از state زنده خوانده می‌شود)
+    fun handleFailure() {
+        if (failureHandled) return
+        failureHandled = true
+        val list = latestChannels.getOrNull(channelIndex)?.sources ?: emptyList()
+        if (list.isEmpty()) return
+        failedCount += 1
+        if (failedCount < list.size) {
+            sourceIndex = (sourceIndex + 1) % list.size
+        } else {
+            val url = list.getOrNull(sourceIndex)?.url ?: ""
+            val stamp = session
+            scope.launch {
+                val reason = PlayerDiagnostics.classify(context, url)
+                if (stamp == session) error = reason
+            }
+        }
+    }
+
+    // رویدادهای پلیر
     DisposableEffect(Unit) {
         player.setEventListener(object : MediaPlayer.EventListener {
-
-            private fun onFailure() {
-                // برای هر تلاش پخش فقط اولین خطا حساب می‌شود
-                if (failedSession == session) return
-                failedSession = session
-
-                val list = latestChannels.getOrNull(channelIndex)?.sources.orEmpty()
-                if (list.isEmpty()) return
-
-                failedCount += 1
-                if (failedCount < list.size) {
-                    // اول منبع‌های دیگر همین کانال را امتحان کن
-                    sourceIndex = (sourceIndex + 1) % list.size
-                } else {
-                    val url = list.getOrNull(sourceIndex)?.url.orEmpty()
-                    val s = session
-                    scope.launch {
-                        val reason = PlayerDiagnostics.classify(context, url)
-                        // اگر در این فاصله پخش تازه‌ای شروع شده، نتیجهٔ قدیمی را دور بینداز
-                        if (s == session && failedSession == s) error = reason
-                    }
-                }
-            }
-
             override fun onEvent(event: MediaPlayer.Event) {
                 when (event.type) {
                     MediaPlayer.Event.Buffering -> {
@@ -205,13 +185,11 @@ fun PlayerScreen(
                         buffering = 100
                         if (reportedChannel != channelIndex) {
                             reportedChannel = channelIndex
-                            latestOnChannelChanged(channelIndex)
+                            latestCallback(channelIndex)
                         }
                     }
-                    // در پخش زنده، پایان جریان یعنی قطع شدن اتصال.
-                    // (برای فیلم‌ها در مرحلهٔ ۵ این مورد جدا می‌شود)
-                    MediaPlayer.Event.EncounteredError,
-                    MediaPlayer.Event.EndReached -> onFailure()
+                    MediaPlayer.Event.EncounteredError -> handleFailure()
+                    MediaPlayer.Event.EndReached -> handleFailure()
                     else -> Unit
                 }
             }
@@ -222,48 +200,55 @@ fun PlayerScreen(
         }
     }
 
-    // اتصال تصویر؛ با عوض شدن حالت، دوباره ساخته می‌شود
+    // اتصال تصویر
     DisposableEffect(layout) {
         player.attachViews(layout, null, false, mode.textureView)
         onDispose { player.detachViews() }
     }
 
-    // پخش منبع فعلی. با کلیدهای پشت‌سرهم، تأخیر کوتاه باعث می‌شود فقط آخرین کانال پخش شود.
+    // پخش (تأخیر کوتاه برای زدن پشت‌سرهم کلیدها)
     LaunchedEffect(channelIndex, sourceIndex, mode, playToken) {
         val url = latestChannels.getOrNull(channelIndex)
             ?.sources?.getOrNull(sourceIndex)?.url
-            ?: return@LaunchedEffect
-        delay(ZAP_DEBOUNCE_MS)
-        session += 1
-        VlcEngine.play(context, url)
+        if (url != null) {
+            delay(250)
+            session += 1
+            failureHandled = false
+            VlcEngine.play(context, url)
+        }
     }
 
-    // نمایش کوتاه نام و شمارهٔ کانال
+    // نمایش کوتاه اطلاعات کانال
     LaunchedEffect(channelIndex, sourceIndex, mode) {
         showInfo = true
-        delay(INFO_VISIBLE_MS)
+        delay(3000)
         showInfo = false
     }
 
-    // تلاش خودکار با فاصلهٔ افزایشی (خطای 4xx دائمی است و خودکار تکرار نمی‌شود)
+    // تلاش خودکار با فاصلهٔ افزایشی
     LaunchedEffect(error) {
-        val e = error ?: return@LaunchedEffect
-        val permanent = e is PlayError.Http && e.code in 400..499 &&
-            e.code != 408 && e.code != 429
-        if (permanent) return@LaunchedEffect
-        if (autoAttempt >= AUTO_RETRY_DELAYS_MS.size) return@LaunchedEffect
-        delay(AUTO_RETRY_DELAYS_MS[autoAttempt])
-        autoAttempt += 1
-        retryNow()
+        val e = error
+        if (e != null && autoAttempt < AUTO_RETRY_DELAYS_MS.size) {
+            val permanent = e is PlayError.Http && e.code in 400..499 &&
+                e.code != 408 && e.code != 429
+            if (!permanent) {
+                delay(AUTO_RETRY_DELAYS_MS[autoAttempt])
+                autoAttempt += 1
+                retryNow()
+            }
+        }
     }
 
-    // ادامهٔ پخش بعد از قطع و وصل شبکه
+    // ادامه بعد از قطع و وصل شبکه
     DisposableEffect(Unit) {
-        val cm = context.applicationContext
-            .getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        val cm = try {
+            context.applicationContext
+                .getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        } catch (e: Exception) {
+            null
+        }
         val main = Handler(Looper.getMainLooper())
         var wasOffline = !PlayerDiagnostics.isOnline(context)
-
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onLost(network: Network) {
                 main.post { wasOffline = true }
@@ -279,10 +264,17 @@ fun PlayerScreen(
                 }
             }
         }
-        runCatching { cm?.registerDefaultNetworkCallback(callback) }
+        try {
+            cm?.registerDefaultNetworkCallback(callback)
+        } catch (e: Exception) {
+            // بدون پشتیبانی شبکه، فقط تلاش خودکار کار می‌کند
+        }
         onDispose {
             main.removeCallbacksAndMessages(null)
-            runCatching { cm?.unregisterNetworkCallback(callback) }
+            try {
+                cm?.unregisterNetworkCallback(callback)
+            } catch (e: Exception) {
+            }
         }
     }
 
@@ -290,33 +282,27 @@ fun PlayerScreen(
     DisposableEffect(lifecycleOwner) {
         var wasStopped = false
         val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_STOP -> {
-                    wasStopped = true
-                    VlcEngine.stop()
-                }
-                Lifecycle.Event.ON_START -> {
-                    if (wasStopped) {
-                        wasStopped = false
-                        playToken += 1
-                    }
-                }
-                else -> Unit
+            if (event == Lifecycle.Event.ON_STOP) {
+                wasStopped = true
+                VlcEngine.stop()
+            } else if (event == Lifecycle.Event.ON_START && wasStopped) {
+                wasStopped = false
+                playToken += 1
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // فوکوس: روی «تلاش دوباره» وقتی خطا هست، وگرنه روی صفحه (برای کلیدهای ریموت)
+    // فوکوس: روی «تلاش مجدد» هنگام خطا، وگرنه روی صفحه
     LaunchedEffect(error != null) {
         delay(50)
-        runCatching {
+        try {
             if (error != null) retryFocus.requestFocus() else mainFocus.requestFocus()
+        } catch (e: Exception) {
         }
     }
 
-    // کنترل‌ها همیشه چپ‌به‌راست، حتی وقتی زبان برنامه فارسی است
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Box(
             modifier = Modifier
@@ -327,11 +313,11 @@ fun PlayerScreen(
                         false
                     } else {
                         when (e.key) {
-                            Key.DirectionUp, Key.ChannelUp, Key.PageUp -> {
+                            Key.DirectionUp, Key.ChannelUp -> {
                                 changeChannel(+1)
                                 true
                             }
-                            Key.DirectionDown, Key.ChannelDown, Key.PageDown -> {
+                            Key.DirectionDown, Key.ChannelDown -> {
                                 changeChannel(-1)
                                 true
                             }
@@ -359,43 +345,22 @@ fun PlayerScreen(
             }
 
             if (showInfo && channel != null) {
-                val details = listOfNotNull(
-                    sources.getOrNull(sourceIndex)?.label?.takeIf { it.isNotEmpty() },
-                    if (sources.size > 1) "${sourceIndex + 1}/${sources.size}" else null,
-                    mode.label
-                ).joinToString("  •  ")
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
+                val label = sources.getOrNull(sourceIndex)?.label ?: ""
+                val parts = ArrayList<String>()
+                parts.add(channel.number.toString() + "  " + channel.title)
+                if (label.isNotEmpty()) parts.add(label)
+                if (sources.size > 1) parts.add("${sourceIndex + 1}/${sources.size}")
+                parts.add(mode.label)
+                Text(
+                    text = parts.joinToString("  •  "),
+                    color = Color.White,
+                    fontSize = 20.sp,
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .padding(32.dp)
                         .background(Color.Black.copy(alpha = 0.6f))
-                        .padding(horizontal = 20.dp, vertical = 12.dp)
-                ) {
-                    Text(
-                        text = channel.number.toString(),
-                        color = Color(0xFFFFC107),
-                        fontSize = 32.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(Modifier.width(16.dp))
-                    Column {
-                        Text(
-                            text = channel.title,
-                            color = Color.White,
-                            fontSize = 24.sp,
-                            style = TextStyle(textDirection = TextDirection.Content)
-                        )
-                        if (details.isNotEmpty()) {
-                            Text(
-                                text = details,
-                                color = Color(0xFFBDBDBD),
-                                fontSize = 16.sp
-                            )
-                        }
-                    }
-                }
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                )
             }
 
             if (buffering < 100 && error == null) {
@@ -420,11 +385,10 @@ fun PlayerScreen(
                         .padding(32.dp)
                 ) {
                     Text(
-                        text = currentError.message(),
+                        text = errorMessage(currentError),
                         color = Color.White,
                         fontSize = 20.sp,
-                        textAlign = TextAlign.Center,
-                        style = TextStyle(textDirection = TextDirection.Content)
+                        textAlign = TextAlign.Center
                     )
                     Button(
                         onClick = {
@@ -448,9 +412,11 @@ fun PlayerScreen(
 }
 
 @Composable
-private fun PlayError.message(): String = when (this) {
-    PlayError.NoNetwork -> stringResource(R.string.error_no_internet_dns)
-    PlayError.Timeout -> stringResource(R.string.error_timeout)
-    is PlayError.Http -> stringResource(R.string.error_http_code, code)
-    PlayError.Unplayable -> stringResource(R.string.player_error_unplayable)
+private fun errorMessage(error: PlayError): String {
+    return when (error) {
+        is PlayError.Http -> stringResource(R.string.error_http_code, error.code)
+        is PlayError.NoNetwork -> stringResource(R.string.error_no_internet_dns)
+        is PlayError.Timeout -> stringResource(R.string.error_timeout)
+        is PlayError.Unplayable -> stringResource(R.string.player_error_unplayable)
+    }
 }
