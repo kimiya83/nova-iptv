@@ -1,5 +1,6 @@
 package com.novaiptv.app.ui.player
 
+import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.os.Handler
@@ -259,7 +260,7 @@ fun PlayerScreen(
     // ادامهٔ پخش بعد از قطع و وصل شبکه
     DisposableEffect(Unit) {
         val cm = context.applicationContext
-            .getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            .getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
         val main = Handler(Looper.getMainLooper())
         var wasOffline = !PlayerDiagnostics.isOnline(context)
 
