@@ -87,12 +87,34 @@
     <string name="channels_empty_no_playlist">اول یک لیست پخش اضافه کنید</string>
     <string name="channels_empty_list">کانالی یافت نشد</string>
     <string name="channels_group_all">همه</string>
+    <string name="channels_group_favorites">علاقه‌مندی‌ها</string>
     <string name="channels_count">%1$s کانال</string>
     <string name="action_retry">تلاش مجدد</string>
     <string name="error_no_internet_dns">اتصال اینترنت برقرار نیست یا آدرس سرور پیدا نشد</string>
     <string name="error_timeout">زمان اتصال به پایان رسید. دوباره تلاش کنید</string>
     <string name="error_http_code">خطای سرور (کد HTTP %1$d)</string>
     <string name="error_invalid_playlist_format">فرمت لیست پخش نامعتبر است</string>
+
+    <!-- علاقه‌مندی‌ها -->
+    <string name="favorite_add">افزودن به علاقه‌مندی‌ها</string>
+    <string name="favorite_remove">حذف از علاقه‌مندی‌ها</string>
+    <string name="favorite_added">به علاقه‌مندی‌ها اضافه شد</string>
+    <string name="favorite_removed">از علاقه‌مندی‌ها حذف شد</string>
+
+    <!-- جستجو -->
+    <string name="search_title">جستجو</string>
+    <string name="search_hint">جستجوی کانال‌ها</string>
+    <string name="search_prompt">نام کانال را برای جستجو بنویسید</string>
+    <string name="search_no_results">نتیجه‌ای پیدا نشد</string>
+    <string name="search_results_count">%1$s نتیجه</string>
+
+    <!-- تاریخچه -->
+    <string name="history_title">تاریخچه</string>
+    <string name="history_empty">هنوز کانالی تماشا نشده است</string>
+    <string name="history_clear">پاک کردن تاریخچه</string>
+    <string name="history_clear_title">پاک کردن تاریخچه</string>
+    <string name="history_clear_message">همهٔ کانال‌های تاریخچه حذف شود؟</string>
+    <string name="history_cleared">تاریخچه پاک شد</string>
 
     <!-- پلیر -->
     <string name="player_error_unplayable">این کانال پخش نشد. ممکن است آدرس یا فرمت آن پشتیبانی نشود</string>
