@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.novaiptv.app.data.Channel
 import com.novaiptv.app.data.playlist.PlaylistRepository
+import com.novaiptv.app.data.user.SavedChannel
 import com.novaiptv.app.data.user.UserDataRepository
 import com.novaiptv.app.localization.LanguageManager
 import com.novaiptv.app.player.PlaySource
@@ -288,7 +289,7 @@ class MainActivity : AppCompatActivity() {
                         Screen.HISTORY -> {
                             HistoryScreen(
                                 onBackClick = { currentScreen = Screen.HOME },
-                                onChannelClick = { savedChannel ->
+                                onChannelClick = { savedChannel: SavedChannel ->
                                     val channel = Channel(
                                         name = savedChannel.name,
                                         url = savedChannel.url,
