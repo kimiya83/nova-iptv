@@ -2,6 +2,7 @@ package com.novaiptv.app.data
 
 import android.content.Context
 import com.novaiptv.app.R
+import com.novaiptv.app.data.playlist.Playlist
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
