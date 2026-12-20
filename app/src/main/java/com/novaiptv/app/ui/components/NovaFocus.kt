@@ -1,343 +1,149 @@
-package com.novaiptv.app.ui.settings
+package com.novaiptv.app.ui.components
 
-import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
-import androidx.compose.material.icons.filled.EmojiEvents
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Lightbulb
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.PlayCircle
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.SettingsRemote
-import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.Tv
-import androidx.compose.material.icons.filled.VerifiedUser
-import androidx.compose.material.icons.filled.Wifi
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.novaiptv.app.ui.components.novaFocusSurface
+import androidx.compose.ui.zIndex
+import com.novaiptv.app.ui.theme.NovaCyan
+import com.novaiptv.app.ui.theme.NovaCyanBright
+import com.novaiptv.app.ui.theme.NovaSurfaceFocused
 
-// ───────────────────────── Colors ─────────────────────────
-private val Cyan = Color(0xFF00D4F0)
-private val BgTop = Color(0xFF050B14)
-private val BgBottom = Color(0xFF0D1B2A)
-private val CardNormal = Color(0xFF0E2236)
-private val CardBorder = Color(0xFF1E3A55)
-private val TextSecondary = Color(0xFFB0C4D8)
-private val NewBadge = Color(0xFF22C55E)
-
-// ───────────────────────── Data ─────────────────────────
+internal val NovaNeonCyan = Color(0xFF00D2EC)
+internal const val FocusAnimationMillis = 150
+private const val FocusedScale = 1.08f
 
 /**
- * One tile on the settings screen.
- * To add / remove a tile later, just edit [settingsTiles] below.
+ * Draws the neon focus box (4-layer API 24+ compatible glow, translucent dark fill,
+ * and crisp neon cyan border) without affecting layout measurements.
  */
-data class SettingsTile(
-    val id: String,
-    val titleFa: String,
-    val titleEn: String,
-    val icon: ImageVector,
-    val isNew: Boolean = false,
-    /** Whether the tile is still shown when "Simple mode" is on. */
-    val inSimpleMode: Boolean = false,
-)
-
-val settingsTiles: List<SettingsTile> = listOf(
-    SettingsTile("playback", "پخش و تصویر", "Playback & Video", Icons.Filled.PlayCircle, inSimpleMode = true),
-    SettingsTile("appearance", "ظاهر برنامه", "Appearance", Icons.Filled.Palette, inSimpleMode = true),
-    SettingsTile("language", "زبان و منطقه", "Language & Region", Icons.Filled.Language, inSimpleMode = true),
-    SettingsTile("channels", "مدیریت کانال‌ها", "Channel Management", Icons.Filled.Tv),
-    SettingsTile("playlists", "مدیریت لیست‌ها", "Playlist Management", Icons.AutoMirrored.Filled.PlaylistAdd, inSimpleMode = true),
-    SettingsTile("network", "شبکه و اتصال", "Network", Icons.Filled.Wifi),
-    SettingsTile("performance", "عملکرد و سرعت", "Performance", Icons.Filled.Speed),
-    SettingsTile("remote", "کنترل تلویزیون", "Remote & Controls", Icons.Filled.SettingsRemote),
-    SettingsTile("sports", "ورزش", "Sports", Icons.Filled.EmojiEvents, isNew = true),
-    SettingsTile("epg", "راهنمای برنامه‌ها", "EPG & Guide", Icons.Filled.Schedule),
-    SettingsTile("privacy", "حریم خصوصی", "Privacy", Icons.Filled.VerifiedUser),
-    SettingsTile("about", "درباره NovaIptv", "About", Icons.Filled.Info, inSimpleMode = true),
-)
-
-// ───────────────────────── Entry point ─────────────────────────
-
-/**
- * Call this from MainActivity where Screen.SETTINGS is shown.
- * [onExit] is called when the user presses Back on the main settings grid.
- * [languageContent] shows the existing language screen when the "Language & Region" tile is opened.
- */
-@Composable
-fun SettingsHost(
-    onExit: () -> Unit,
-    languageContent: @Composable (onBack: () -> Unit) -> Unit,
+internal fun DrawScope.drawNovaNeonBox(
+    cornerRadiusPx: Float,
+    borderWidthPx: Float,
+    glowSpreadPx: Float,
+    fillAlpha: Float,
+    borderAlpha: Float,
+    glowAlpha: Float,
+    neonColor: Color = NovaNeonCyan
 ) {
-    var current by remember { mutableStateOf<SettingsTile?>(null) }
-    val tile = current
-
-    if (tile == null) {
-        BackHandler(onBack = onExit)
-        SettingsGridScreen(onTileClick = { current = it })
-    } else if (tile.id == "language") {
-        BackHandler { current = null }
-        languageContent { current = null }
-    } else {
-        BackHandler { current = null }
-        SettingsPlaceholderScreen(tile = tile, onBack = { current = null })
-    }
-}
-
-// ───────────────────────── Main grid ─────────────────────────
-
-@Composable
-fun SettingsGridScreen(onTileClick: (SettingsTile) -> Unit) {
-    var simpleMode by remember { mutableStateOf(false) }
-    val tiles = remember(simpleMode) {
-        if (simpleMode) settingsTiles.filter { it.inSimpleMode } else settingsTiles
-    }
-    val firstTileFocus = remember { FocusRequester() }
-
-    LaunchedEffect(Unit) {
-        runCatching { firstTileFocus.requestFocus() }
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(BgTop, BgBottom)))
-            .padding(horizontal = 48.dp, vertical = 28.dp),
-    ) {
-        // Header
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Settings,
-                contentDescription = null,
-                tint = Cyan,
-                modifier = Modifier.size(44.dp),
+    val cornerRadius = CornerRadius(cornerRadiusPx, cornerRadiusPx)
+    if (glowAlpha > 0.005f) {
+        val steps = 4
+        val stepAlphas = floatArrayOf(0.20f, 0.13f, 0.07f, 0.03f)
+        for (i in 0 until steps) {
+            val fraction = (i + 1).toFloat() / steps.toFloat()
+            val strokeWidth = (glowSpreadPx * 1.6f) * fraction
+            drawRoundRect(
+                color = neonColor.copy(alpha = stepAlphas[i] * glowAlpha),
+                cornerRadius = cornerRadius,
+                style = Stroke(width = strokeWidth)
             )
-            Spacer(Modifier.width(14.dp))
-            Column {
-                Text("تنظیمات  Settings", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold)
-                Text("Customize Your Experience", color = TextSecondary, fontSize = 16.sp)
-            }
-        }
-
-        Spacer(Modifier.height(24.dp))
-
-        // Tiles
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(4),
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(10.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            itemsIndexed(tiles, key = { _, t -> t.id }) { index, tile ->
-                SettingsTileCard(
-                    tile = tile,
-                    onClick = { onTileClick(tile) },
-                    modifier = if (index == 0) Modifier.focusRequester(firstTileFocus) else Modifier,
-                )
-            }
-        }
-
-        Spacer(Modifier.height(16.dp))
-
-        // Bottom bar: tip + simple mode switch
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(CardNormal)
-                .border(1.dp, CardBorder, RoundedCornerShape(14.dp))
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Filled.Lightbulb, contentDescription = null, tint = Cyan, modifier = Modifier.size(28.dp))
-            Spacer(Modifier.width(12.dp))
-            Text(
-                text = "پیشنهاد ما: برای بهترین تجربه، از تنظیمات پیشرفته استفاده کنید.",
-                color = TextSecondary,
-                fontSize = 15.sp,
-                modifier = Modifier.weight(1f),
-            )
-            SimpleModeSwitch(checked = simpleMode, onCheckedChange = { simpleMode = it })
         }
     }
-}
-
-@Composable
-private fun SimpleModeSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    val interactionSource = remember { MutableInteractionSource() }
-    Row(
-        modifier = Modifier
-            .novaFocusSurface(
-                interactionSource = interactionSource,
-                shape = RoundedCornerShape(24.dp),
-                unfocusedBorderColor = CardBorder,
-                onClick = { onCheckedChange(!checked) },
-            )
-            .padding(horizontal = 16.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text("حالت ساده", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.width(12.dp))
-        Switch(
-            checked = checked,
-            onCheckedChange = null,
-            colors = SwitchDefaults.colors(
-                checkedTrackColor = Cyan,
-                checkedThumbColor = Color.White,
-            ),
+    if (fillAlpha > 0.005f) {
+        drawRoundRect(
+            color = Color.Black.copy(alpha = 0.35f * fillAlpha),
+            cornerRadius = cornerRadius
+        )
+    }
+    if (borderAlpha > 0.005f) {
+        drawRoundRect(
+            color = neonColor.copy(alpha = borderAlpha),
+            cornerRadius = cornerRadius,
+            style = Stroke(width = borderWidthPx)
         )
     }
 }
 
-// ───────────────────────── Tile ─────────────────────────
+/**
+ * TV focus style shared by secondary focusable Nova items:
+ * cyan border + soft glow + scale-up (1.08). Supports D-pad focus and touch press/click.
+ */
+fun Modifier.novaFocusSurface(
+    interactionSource: MutableInteractionSource,
+    shape: Shape,
+    enabled: Boolean = true,
+    unfocusedContainerColor: Color = Color.Transparent,
+    unfocusedBorderColor: Color = Color.Transparent,
+    focusedContainerColor: Color = NovaSurfaceFocused,
+    onClick: () -> Unit
+): Modifier = composed {
+    val isFocused by interactionSource.collectIsFocusedAsState()
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val isHighlighted = isFocused || isPressed
 
-@Composable
-private fun SettingsTileCard(
-    tile: SettingsTile,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
+    val scale by animateFloatAsState(
+        targetValue = if (isHighlighted) FocusedScale else 1f,
+        animationSpec = tween(FocusAnimationMillis),
+        label = "novaFocusScale"
+    )
+    val glow by animateFloatAsState(
+        targetValue = if (isHighlighted) 1f else 0f,
+        animationSpec = tween(FocusAnimationMillis),
+        label = "novaFocusGlow"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (isHighlighted) NovaCyanBright else unfocusedBorderColor,
+        animationSpec = tween(FocusAnimationMillis),
+        label = "novaFocusBorder"
+    )
+    val containerColor by animateColorAsState(
+        targetValue = if (isHighlighted) focusedContainerColor else unfocusedContainerColor,
+        animationSpec = tween(FocusAnimationMillis),
+        label = "novaFocusContainer"
+    )
 
-    // Same focus look as the rest of the app (cyan border + glow + 1.08 scale), from NovaFocus.kt.
-    Box(
-        modifier = modifier
-            .height(120.dp)
-            .novaFocusSurface(
-                interactionSource = interactionSource,
-                shape = RoundedCornerShape(16.dp),
-                unfocusedContainerColor = CardNormal,
-                unfocusedBorderColor = CardBorder,
-                onClick = onClick,
-            )
-            .padding(16.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxSize(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = tile.icon,
-                contentDescription = null,
-                tint = Cyan,
-                modifier = Modifier.size(44.dp),
-            )
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = tile.titleFa,
-                    color = Color.White,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                )
-                Text(
-                    text = tile.titleEn,
-                    color = TextSecondary,
-                    fontSize = 14.sp,
-                    maxLines = 1,
-                )
+    this
+        .alpha(if (enabled) 1f else 0.4f)
+        .zIndex(if (isHighlighted) 1f else 0f)
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+        .drawBehind {
+            if (glow > 0.01f) {
+                val outline = shape.createOutline(size, layoutDirection, this)
+                for (layer in 4 downTo 1) {
+                    drawOutline(
+                        outline = outline,
+                        color = NovaCyan.copy(alpha = 0.10f * glow),
+                        style = Stroke(width = (layer * 6).dp.toPx())
+                    )
+                }
             }
         }
-
-        if (tile.isNew) {
-            Text(
-                text = "جدید",
-                color = Color.Black,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .background(NewBadge, RoundedCornerShape(8.dp))
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
-            )
-        }
-    }
-}
-
-// ───────────────────────── Placeholder sub-page ─────────────────────────
-
-/**
- * Temporary page for every tile whose real settings are not built yet.
- * Replace it per tile later, e.g. in SettingsHost: if (tile.id == "playback") PlaybackSettingsScreen(...)
- */
-@Composable
-fun SettingsPlaceholderScreen(tile: SettingsTile, onBack: () -> Unit) {
-    val backFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
-        runCatching { backFocus.requestFocus() }
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(BgTop, BgBottom)))
-            .padding(48.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Icon(tile.icon, contentDescription = null, tint = Cyan, modifier = Modifier.size(72.dp))
-        Spacer(Modifier.height(16.dp))
-        Text(tile.titleFa, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-        Text(tile.titleEn, color = TextSecondary, fontSize = 18.sp, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(24.dp))
-        Text("به‌زودی  •  Coming soon", color = TextSecondary, fontSize = 16.sp)
-        Spacer(Modifier.height(32.dp))
-        Button(
-            onClick = onBack,
-            modifier = Modifier.focusRequester(backFocus),
-            colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Color.Black),
-        ) {
-            Text("بازگشت  Back", fontWeight = FontWeight.Bold)
-        }
-    }
+        .clip(shape)
+        .background(containerColor)
+        .border(
+            width = if (isHighlighted) 2.dp else 1.dp,
+            color = borderColor,
+            shape = shape
+        )
+        .clickable(
+            interactionSource = interactionSource,
+            indication = null,
+            enabled = enabled,
+            role = Role.Button,
+            onClick = onClick
+        )
 }
