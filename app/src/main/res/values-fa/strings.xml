@@ -136,4 +136,15 @@
     <string name="vod_season">فصل %1$s</string>
     <string name="vod_episode_label">فصل %1$s · قسمت %2$s · %3$s</string>
     <string name="vod_error_unplayable">این ویدیو پخش نشد. ممکن است آدرس یا فرمت آن پشتیبانی نشود</string>
+
+    <!-- راهنمای تلویزیون / EPG -->
+    <string name="guide_loading">در حال دریافت راهنما…</string>
+    <string name="guide_refresh">به‌روزرسانی</string>
+    <string name="guide_empty">برنامه‌ای که با کانال‌های این لیست مطابقت داشته باشد پیدا نشد</string>
+    <string name="guide_now">اکنون</string>
+    <string name="guide_next">بعدی</string>
+    <string name="guide_no_program">اطلاعات برنامه موجود نیست</string>
+    <string name="field_epg_url">آدرس راهنما (XMLTV، اختیاری)</string>
+    <string name="epg_no_data">برای این لیست داده‌ای برای راهنما پیدا نشد</string>
+    <string name="epg_invalid_format">فایل راهنما خوانده نشد</string>
 </resources>
