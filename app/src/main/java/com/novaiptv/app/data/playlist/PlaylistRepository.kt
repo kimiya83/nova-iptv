@@ -183,6 +183,7 @@ class PlaylistRepository(context: Context) {
                             serverUrl = obj.optString("serverUrl"),
                             username = obj.optString("username"),
                             password = obj.optString("password"),
+                            epgUrl = obj.optString("epgUrl"),
                             createdAt = obj.optLong("createdAt", 0L),
                             lastUsedAt = obj.optLong("lastUsedAt", 0L)
                         )
@@ -218,6 +219,7 @@ class PlaylistRepository(context: Context) {
                         put("serverUrl", item.serverUrl)
                         put("username", item.username)
                         put("password", item.password)
+                        put("epgUrl", item.epgUrl)
                         put("createdAt", item.createdAt)
                         put("lastUsedAt", item.lastUsedAt)
                     }
