@@ -51,16 +51,25 @@ class ChannelRepository(context: Context) {
         val channelCache = ConcurrentHashMap<String, List<Channel>>()
     }
 
+    /** لیست را با ویرایش‌های کاربر (پنهان، حذف، انتقال، ترتیب دسته‌ها) برمی‌گرداند. */
+    private fun edited(playlistId: String, channels: List<Channel>, applyEdits: Boolean): List<Channel> =
+        if (applyEdits) ChannelEditsStore.of(appContext).editsFor(playlistId).applyTo(channels) else channels
+
+    /**
+     * [applyEdits] = false فقط برای صفحه‌ی «مدیریت کانال‌ها» است که باید کانال‌های پنهان و حذف‌شده را هم ببیند.
+     * کش حافظه همیشه لیست خام را نگه می‌دارد.
+     */
     suspend fun fetchChannels(
         playlist: Playlist,
-        forceRefresh: Boolean = false
+        forceRefresh: Boolean = false,
+        applyEdits: Boolean = true
     ): Result = withContext(Dispatchers.IO) {
         val url = playlist.resolvedUrl()
         val cacheKey = "${playlist.id}|$url"
 
         if (!forceRefresh) {
             channelCache[cacheKey]?.let { cached ->
-                return@withContext Result.Success(cached)
+                return@withContext Result.Success(edited(playlist.id, cached, applyEdits))
             }
         }
 
@@ -103,7 +112,7 @@ class ChannelRepository(context: Context) {
                 }
 
                 channelCache[cacheKey] = channels
-                Result.Success(channels)
+                Result.Success(edited(playlist.id, channels, applyEdits))
             }
         } catch (e: CancellationException) {
             throw e
