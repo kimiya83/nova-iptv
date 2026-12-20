@@ -33,6 +33,10 @@ import androidx.compose.ui.unit.sp
 import com.novaiptv.app.data.Channel
 import com.novaiptv.app.data.ChannelRepository
 import com.novaiptv.app.data.playlist.PlaylistRepository
+import com.novaiptv.app.data.playlist.PlaylistType
+import com.novaiptv.app.data.xtream.VodPlayItem
+import com.novaiptv.app.data.xtream.VodProgressStore
+import com.novaiptv.app.data.xtream.VodRepository
 import com.novaiptv.app.data.user.UserDataRepository
 import com.novaiptv.app.localization.LanguageManager
 import com.novaiptv.app.player.PlaySource
@@ -45,11 +49,14 @@ import com.novaiptv.app.ui.history.HistoryScreen
 import com.novaiptv.app.ui.home.HomeScreen
 import com.novaiptv.app.ui.player.PlayerChannel
 import com.novaiptv.app.ui.player.PlayerScreen
+import com.novaiptv.app.ui.player.VodPlayerScreen
 import com.novaiptv.app.ui.player.buildPlayerChannels
 import com.novaiptv.app.ui.playlists.PlaylistsScreen
 import com.novaiptv.app.ui.search.SearchScreen
 import com.novaiptv.app.ui.settings.SettingsScreen
 import com.novaiptv.app.ui.theme.NovaIptvTheme
+import com.novaiptv.app.ui.vod.VodNavState
+import com.novaiptv.app.ui.vod.VodScreen
 import kotlinx.coroutines.launch
 
 private enum class Screen {
@@ -61,7 +68,9 @@ private enum class Screen {
     CHANNELS,
     SEARCH,
     HISTORY,
-    PLAYER
+    PLAYER,
+    VOD,
+    VOD_PLAYER
 }
 
 /** یک کانال در صف پخش، همراه با لیستی که از آن آمده (برای تاریخچه). */
@@ -79,6 +88,9 @@ class MainActivity : AppCompatActivity() {
             val playlistRepository = remember { PlaylistRepository(applicationContext) }
             val userDataRepository = remember { UserDataRepository(applicationContext) }
             val channelRepository = remember { ChannelRepository(applicationContext) }
+            val vodRepository = remember { VodRepository(applicationContext) }
+            val vodProgressStore = remember { VodProgressStore(applicationContext) }
+            val vodNavState = remember { VodNavState() }
             val coroutineScope = rememberCoroutineScope()
 
             LaunchedEffect(playlistRepository, userDataRepository) {
@@ -88,6 +100,7 @@ class MainActivity : AppCompatActivity() {
 
             val playlists by playlistRepository.playlists.collectAsState()
             val history by userDataRepository.history.collectAsState()
+            val activePlaylistId by playlistRepository.activeId.collectAsState()
 
             var currentScreen by rememberSaveable { mutableStateOf(Screen.HOME) }
             var addPlaylistReturnScreen by rememberSaveable { mutableStateOf(Screen.HOME) }
@@ -102,6 +115,10 @@ class MainActivity : AppCompatActivity() {
             // صف پخش: لیستی که کاربر از آن کانال را باز کرده و اندیس شروع
             var playerQueue by remember { mutableStateOf<List<QueueItem>>(emptyList()) }
             var playerStartIndex by remember { mutableIntStateOf(0) }
+
+            // صف پخش فیلم/سریال
+            var vodItems by remember { mutableStateOf<List<VodPlayItem>>(emptyList()) }
+            var vodStartIndex by remember { mutableIntStateOf(0) }
 
             val playQueue: (Screen, List<QueueItem>, Int) -> Unit = { fromScreen, queue, index ->
                 val item = queue.getOrNull(index)
@@ -121,6 +138,7 @@ class MainActivity : AppCompatActivity() {
             BackHandler(enabled = currentScreen != Screen.HOME) {
                 currentScreen = when (currentScreen) {
                     Screen.PLAYER -> playerReturnScreen
+                    Screen.VOD_PLAYER -> Screen.VOD
                     Screen.ADD_PLAYLIST -> addPlaylistReturnScreen
                     Screen.EDIT_PLAYLIST -> {
                         editingPlaylistId = null
@@ -130,6 +148,7 @@ class MainActivity : AppCompatActivity() {
                     Screen.CHANNELS,
                     Screen.SEARCH,
                     Screen.HISTORY,
+                    Screen.VOD,
                     Screen.SETTINGS,
                     Screen.HOME -> Screen.HOME
                 }
@@ -174,6 +193,24 @@ class MainActivity : AppCompatActivity() {
                                             addPlaylistReturnScreen = Screen.HOME
                                             currentScreen = Screen.ADD_PLAYLIST
                                         }
+                                    }
+                                },
+                                onMoviesClick = {
+                                    val list = playlistRepository.playlists.value
+                                    val active = list.firstOrNull { it.id == playlistRepository.activeId.value }
+                                        ?: list.firstOrNull()
+                                    when {
+                                        active == null -> Toast.makeText(
+                                            applicationContext,
+                                            getString(R.string.vod_no_playlist),
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                        active.type != PlaylistType.XTREAM -> Toast.makeText(
+                                            applicationContext,
+                                            getString(R.string.vod_only_xtream),
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                        else -> currentScreen = Screen.VOD
                                     }
                                 },
                                 onSearchClick = { currentScreen = Screen.SEARCH },
@@ -377,6 +414,40 @@ class MainActivity : AppCompatActivity() {
                                 userDataRepository = userDataRepository,
                                 playlistRepository = playlistRepository
                             )
+                        }
+                        Screen.VOD -> {
+                            val active = playlists.firstOrNull { it.id == activePlaylistId }
+                                ?: playlists.firstOrNull()
+                            if (active != null && active.type == PlaylistType.XTREAM) {
+                                VodScreen(
+                                    playlist = active,
+                                    repository = vodRepository,
+                                    progressStore = vodProgressStore,
+                                    navState = vodNavState,
+                                    onBackClick = { currentScreen = Screen.HOME },
+                                    onPlay = { items, index ->
+                                        if (items.isNotEmpty()) {
+                                            vodItems = items
+                                            vodStartIndex = index.coerceIn(0, items.size - 1)
+                                            currentScreen = Screen.VOD_PLAYER
+                                        }
+                                    }
+                                )
+                            } else {
+                                currentScreen = Screen.HOME
+                            }
+                        }
+                        Screen.VOD_PLAYER -> {
+                            if (vodItems.isNotEmpty()) {
+                                VodPlayerScreen(
+                                    items = vodItems,
+                                    startIndex = vodStartIndex,
+                                    progressStore = vodProgressStore,
+                                    onFinished = { currentScreen = Screen.VOD }
+                                )
+                            } else {
+                                currentScreen = Screen.VOD
+                            }
                         }
                         Screen.PLAYER -> {
                             if (selectedChannelUrl.isNotEmpty()) {
