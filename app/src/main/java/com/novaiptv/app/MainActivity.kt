@@ -56,6 +56,7 @@ import com.novaiptv.app.ui.player.VodPlayerScreen
 import com.novaiptv.app.ui.player.buildPlayerChannels
 import com.novaiptv.app.ui.playlists.PlaylistsScreen
 import com.novaiptv.app.ui.search.SearchScreen
+import com.novaiptv.app.ui.settings.ChannelManagementScreen
 import com.novaiptv.app.ui.settings.SettingsHost
 import com.novaiptv.app.ui.settings.SettingsScreen
 import com.novaiptv.app.ui.theme.NovaIptvTheme
@@ -276,6 +277,14 @@ class MainActivity : AppCompatActivity() {
                         Screen.SETTINGS -> {
                             SettingsHost(
                                 onExit = { currentScreen = Screen.HOME },
+                                channelManagementContent = { onBack ->
+                                    ChannelManagementScreen(
+                                        playlistRepository = playlistRepository,
+                                        channelRepository = channelRepository,
+                                        onOpenPlaylists = { currentScreen = Screen.PLAYLISTS },
+                                        onBack = onBack
+                                    )
+                                },
                                 languageContent = { onBack ->
                                     SettingsScreen(
                                         currentLanguage = currentLanguage,
