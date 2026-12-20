@@ -31,10 +31,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.novaiptv.app.data.Channel
+import com.novaiptv.app.data.ChannelRepository
 import com.novaiptv.app.data.playlist.PlaylistRepository
 import com.novaiptv.app.data.user.UserDataRepository
 import com.novaiptv.app.localization.LanguageManager
 import com.novaiptv.app.player.PlaySource
+import com.novaiptv.app.player.PlayerBackend
+import com.novaiptv.app.player.PlayerPrefs
 import com.novaiptv.app.player.VlcEngine
 import com.novaiptv.app.ui.addplaylist.AddPlaylistScreen
 import com.novaiptv.app.ui.channels.ChannelListScreen
@@ -45,7 +48,6 @@ import com.novaiptv.app.ui.player.PlayerScreen
 import com.novaiptv.app.ui.player.buildPlayerChannels
 import com.novaiptv.app.ui.playlists.PlaylistsScreen
 import com.novaiptv.app.ui.search.SearchScreen
-import com.novaiptv.app.ui.settings.SettingsHost
 import com.novaiptv.app.ui.settings.SettingsScreen
 import com.novaiptv.app.ui.theme.NovaIptvTheme
 import kotlinx.coroutines.launch
@@ -76,6 +78,7 @@ class MainActivity : AppCompatActivity() {
             val currentLanguage = remember { languageManager.getCurrentLanguage() }
             val playlistRepository = remember { PlaylistRepository(applicationContext) }
             val userDataRepository = remember { UserDataRepository(applicationContext) }
+            val channelRepository = remember { ChannelRepository(applicationContext) }
             val coroutineScope = rememberCoroutineScope()
 
             LaunchedEffect(playlistRepository, userDataRepository) {
@@ -84,6 +87,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             val playlists by playlistRepository.playlists.collectAsState()
+            val history by userDataRepository.history.collectAsState()
 
             var currentScreen by rememberSaveable { mutableStateOf(Screen.HOME) }
             var addPlaylistReturnScreen by rememberSaveable { mutableStateOf(Screen.HOME) }
@@ -91,6 +95,8 @@ class MainActivity : AppCompatActivity() {
             var editingPlaylistId by rememberSaveable { mutableStateOf<String?>(null) }
             var selectedChannelTitle by rememberSaveable { mutableStateOf("") }
             var selectedChannelUrl by rememberSaveable { mutableStateOf("") }
+            var playerBackend by remember { mutableStateOf(PlayerPrefs.getBackend(applicationContext)) }
+            var continueLoading by remember { mutableStateOf(false) }
             var crashText by remember { mutableStateOf(crashPrefs.getString("last", null)) }
 
             // صف پخش: لیستی که کاربر از آن کانال را باز کرده و اندیس شروع
@@ -173,23 +179,58 @@ class MainActivity : AppCompatActivity() {
                                 onSearchClick = { currentScreen = Screen.SEARCH },
                                 onPlaylistsClick = { currentScreen = Screen.PLAYLISTS },
                                 onHistoryClick = { currentScreen = Screen.HISTORY },
+                                lastChannelName = history.firstOrNull()?.name,
+                                onContinueClick = {
+                                    val last = history.firstOrNull()
+                                    if (last != null && !continueLoading) {
+                                        continueLoading = true
+                                        coroutineScope.launch {
+                                            var queue = listOf(
+                                                QueueItem(
+                                                    last.playlistId,
+                                                    Channel(
+                                                        name = last.name,
+                                                        url = last.url,
+                                                        group = last.group
+                                                    )
+                                                )
+                                            )
+                                            var index = 0
+                                            val playlist = playlistRepository.playlists.value
+                                                .firstOrNull { it.id == last.playlistId }
+                                            if (playlist != null) {
+                                                val result = channelRepository.fetchChannels(playlist)
+                                                if (result is ChannelRepository.Result.Success) {
+                                                    val i = result.channels.indexOfFirst { it.url == last.url }
+                                                    if (i >= 0) {
+                                                        queue = result.channels.map { QueueItem(playlist.id, it) }
+                                                        index = i
+                                                    }
+                                                }
+                                            }
+                                            continueLoading = false
+                                            playQueue(Screen.HOME, queue, index)
+                                        }
+                                    }
+                                },
                                 onSettingsClick = { currentScreen = Screen.SETTINGS },
                                 onPowerClick = { finish() }
                             )
                         }
                         Screen.SETTINGS -> {
-                            SettingsHost(
-                                onExit = { currentScreen = Screen.HOME },
-                                languageContent = { onBack ->
-                                    SettingsScreen(
-                                        currentLanguage = currentLanguage,
-                                        onSelectLanguage = { languageCode ->
-                                            coroutineScope.launch {
-                                                languageManager.setLanguage(languageCode)
-                                            }
-                                        },
-                                        onBackClick = onBack
-                                    )
+                            SettingsScreen(
+                                currentLanguage = currentLanguage,
+                                onSelectLanguage = { languageCode ->
+                                    coroutineScope.launch {
+                                        languageManager.setLanguage(languageCode)
+                                    }
+                                },
+                                onBackClick = { currentScreen = Screen.HOME },
+                                currentBackend = playerBackend,
+                                onSelectBackend = { selected ->
+                                    PlayerPrefs.setBackend(applicationContext, selected)
+                                    selected.decode?.let { VlcEngine.setMode(applicationContext, it) }
+                                    playerBackend = selected
                                 }
                             )
                         }
