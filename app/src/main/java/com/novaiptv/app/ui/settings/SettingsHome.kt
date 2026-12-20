@@ -112,6 +112,7 @@ val settingsTiles: List<SettingsTile> = listOf(
 fun SettingsHost(
     onExit: () -> Unit,
     languageContent: @Composable (onBack: () -> Unit) -> Unit,
+    channelManagementContent: @Composable (onBack: () -> Unit) -> Unit,
 ) {
     var current by remember { mutableStateOf<SettingsTile?>(null) }
     val tile = current
@@ -122,6 +123,9 @@ fun SettingsHost(
     } else if (tile.id == "language") {
         BackHandler { current = null }
         languageContent { current = null }
+    } else if (tile.id == "channels") {
+        BackHandler { current = null }
+        channelManagementContent { current = null }
     } else if (tile.id == "playback") {
         BackHandler { current = null }
         PlaybackSettingsScreen()
