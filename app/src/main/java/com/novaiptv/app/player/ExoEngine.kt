@@ -3,6 +3,7 @@ package com.novaiptv.app.player
 import android.content.Context
 import android.view.SurfaceView
 import androidx.annotation.OptIn
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -23,6 +24,11 @@ interface ExoCallbacks {
     fun onBuffering(active: Boolean)
     fun onFailure(reason: PlayError)
     fun onVideoAspect(aspect: Float)
+
+    /** پایان پخش. در پخش زنده یعنی قطع جریان؛ پخش فیلم این را override می‌کند. */
+    fun onEnded() {
+        onFailure(PlayError.Unplayable)
+    }
 }
 
 @OptIn(UnstableApi::class)
@@ -114,7 +120,7 @@ object ExoEngine {
                         Player.STATE_BUFFERING -> callbacks.onBuffering(true)
                         Player.STATE_READY -> callbacks.onBuffering(false)
                         // در پخش زنده، پایان جریان یعنی قطع شدن اتصال
-                        Player.STATE_ENDED -> callbacks.onFailure(PlayError.Unplayable)
+                        Player.STATE_ENDED -> callbacks.onEnded()
                         else -> Unit
                     }
                 }
@@ -166,15 +172,49 @@ object ExoEngine {
     }
 
     /** true اگر پخش شروع شد؛ خطا باعث کرش نمی‌شود. */
-    fun play(context: Context, url: String): Boolean {
+    fun play(context: Context, url: String, startMs: Long = 0L): Boolean {
         return try {
             val p = player(context)
-            p.setMediaItem(MediaItem.fromUri(url))
+            if (startMs > 0L) {
+                p.setMediaItem(MediaItem.fromUri(url), startMs)
+            } else {
+                p.setMediaItem(MediaItem.fromUri(url))
+            }
             p.prepare()
             p.playWhenReady = true
             true
         } catch (e: Throwable) {
             false
+        }
+    }
+
+    fun positionMs(): Long = try {
+        player?.currentPosition ?: 0L
+    } catch (e: Throwable) {
+        0L
+    }
+
+    /** 0 اگر مدت هنوز معلوم نیست. */
+    fun durationMs(): Long = try {
+        val d = player?.duration ?: C.TIME_UNSET
+        if (d == C.TIME_UNSET || d < 0L) 0L else d
+    } catch (e: Throwable) {
+        0L
+    }
+
+    fun seekTo(ms: Long) {
+        try {
+            player?.seekTo(ms.coerceAtLeast(0L))
+        } catch (e: Throwable) {
+            // ignore
+        }
+    }
+
+    fun setPaused(paused: Boolean) {
+        try {
+            player?.playWhenReady = !paused
+        } catch (e: Throwable) {
+            // ignore
         }
     }
 

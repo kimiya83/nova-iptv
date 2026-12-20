@@ -73,12 +73,13 @@ object VlcEngine {
     }
 
     /** true اگر پخش شروع شد؛ خطای LibVLC باعث کرش نمی‌شود. */
-    fun play(context: Context, url: String): Boolean {
+    fun play(context: Context, url: String, startMs: Long = 0L): Boolean {
         return try {
             val p = player(context)
             val media = Media(lib(context), Uri.parse(url))
             try {
                 media.setHWDecoderEnabled(mode(context).hardware, false)
+                if (startMs > 0L) media.addOption(":start-time=${startMs / 1000}")
                 p.media = media
             } finally {
                 media.release()
@@ -87,6 +88,40 @@ object VlcEngine {
             true
         } catch (e: Throwable) {
             false
+        }
+    }
+
+    fun positionMs(): Long = try {
+        player?.time ?: 0L
+    } catch (e: Throwable) {
+        0L
+    }
+
+    fun durationMs(): Long = try {
+        val l = player?.length ?: 0L
+        if (l < 0L) 0L else l
+    } catch (e: Throwable) {
+        0L
+    }
+
+    fun seekTo(ms: Long) {
+        try {
+            player?.time = ms.coerceAtLeast(0L)
+        } catch (e: Throwable) {
+            // ignore
+        }
+    }
+
+    fun setPaused(paused: Boolean) {
+        try {
+            val p = player ?: return
+            if (paused) {
+                if (p.isPlaying) p.pause()
+            } else {
+                if (!p.isPlaying) p.play()
+            }
+        } catch (e: Throwable) {
+            // ignore
         }
     }
 
