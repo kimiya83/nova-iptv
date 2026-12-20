@@ -100,7 +100,8 @@ fun PlayerScreen(
 fun PlayerScreen(
     channels: List<PlayerChannel>,
     startIndex: Int = 0,
-    onChannelChanged: (Int) -> Unit = {}
+    onChannelChanged: (Int) -> Unit = {},
+    epgLine: (Int) -> String = { "" }
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -491,12 +492,15 @@ fun PlayerScreen(
                 val parts = ArrayList<String>()
                 parts.add(channel.number.toString() + "  " + channel.title)
                 if (label.isNotEmpty()) parts.add(label)
+                val epg = epgLine(channelIndex)
+                if (epg.isNotEmpty()) parts.add(epg)
                 if (sources.size > 1) parts.add("${sourceIndex + 1}/${sources.size}")
                 parts.add(backend.label)
                 Text(
                     text = parts.joinToString("  •  "),
                     color = Color.White,
                     fontSize = 20.sp,
+                    maxLines = 3,
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .padding(32.dp)

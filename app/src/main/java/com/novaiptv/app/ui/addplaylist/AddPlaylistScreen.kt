@@ -117,6 +117,7 @@ fun AddPlaylistScreen(
     var username by rememberSaveable(formKey) { mutableStateOf(initialPlaylist?.username.orEmpty()) }
     // Keep password in plain remember so it is never persisted in saved state.
     var password by remember(formKey) { mutableStateOf(initialPlaylist?.password.orEmpty()) }
+    var epgUrl by rememberSaveable(formKey) { mutableStateOf(initialPlaylist?.epgUrl.orEmpty()) }
     var passwordVisible by remember(formKey) { mutableStateOf(false) }
 
     var nameError by remember(formKey) { mutableStateOf<ValidationError?>(null) }
@@ -134,6 +135,7 @@ fun AddPlaylistScreen(
     val usernameFocus = remember { FocusRequester() }
     val passwordFocus = remember { FocusRequester() }
     val saveFocus = remember { FocusRequester() }
+    val epgFocus = remember { FocusRequester() }
     val cancelFocus = remember { FocusRequester() }
 
     LaunchedEffect(formKey) {
@@ -175,6 +177,7 @@ fun AddPlaylistScreen(
                                 name = playlistName.trim(),
                                 type = PlaylistType.M3U,
                                 m3uUrl = m3uUrl.trim(),
+                                epgUrl = cleanEpgUrl(epgUrl),
                                 createdAt = createdAt,
                                 lastUsedAt = lastUsedAt
                             )
@@ -207,6 +210,7 @@ fun AddPlaylistScreen(
                                 serverUrl = serverUrl.trim().trimEnd('/'),
                                 username = username.trim(),
                                 password = password,
+                                epgUrl = cleanEpgUrl(epgUrl),
                                 createdAt = createdAt,
                                 lastUsedAt = lastUsedAt
                             )
@@ -357,14 +361,14 @@ fun AddPlaylistScreen(
                         keyboardActions = KeyboardActions(
                             onDone = {
                                 keyboardController?.hide()
-                                runCatching { saveFocus.requestFocus() }
+                                runCatching { epgFocus.requestFocus() }
                             }
                         ),
                         fieldModifier = Modifier
                             .focusRequester(m3uUrlFocus)
                             .focusProperties {
                                 up = nameFocus
-                                down = saveFocus
+                                down = epgFocus
                             }
                     )
                 } else {
@@ -438,17 +442,42 @@ fun AddPlaylistScreen(
                         keyboardActions = KeyboardActions(
                             onDone = {
                                 keyboardController?.hide()
-                                runCatching { saveFocus.requestFocus() }
+                                runCatching { epgFocus.requestFocus() }
                             }
                         ),
                         fieldModifier = Modifier
                             .focusRequester(passwordFocus)
                             .focusProperties {
                                 up = usernameFocus
-                                down = saveFocus
+                                down = epgFocus
                             }
                     )
                 }
+
+                PlaylistInputField(
+                    label = stringResource(R.string.field_epg_url),
+                    value = epgUrl,
+                    onValueChange = { epgUrl = it },
+                    error = null,
+                    forceLtrInput = true,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Uri,
+                        autoCorrectEnabled = false,
+                        imeAction = ImeAction.Done
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onDone = {
+                            keyboardController?.hide()
+                            runCatching { saveFocus.requestFocus() }
+                        }
+                    ),
+                    fieldModifier = Modifier
+                        .focusRequester(epgFocus)
+                        .focusProperties {
+                            up = if (mode == PlaylistMode.M3U) m3uUrlFocus else passwordFocus
+                            down = saveFocus
+                        }
+                )
 
                 Spacer(modifier = Modifier.height(8.dp))
 
@@ -457,16 +486,14 @@ fun AddPlaylistScreen(
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val lastFieldFocus = if (mode == PlaylistMode.M3U) m3uUrlFocus else passwordFocus
-
-                    PlaylistActionButton(
+                                    PlaylistActionButton(
                         text = stringResource(R.string.action_save),
                         isPrimary = true,
                         onClick = ::handleSave,
                         modifier = Modifier
                             .focusRequester(saveFocus)
                             .focusProperties {
-                                up = lastFieldFocus
+                                up = epgFocus
                                 down = saveFocus
                             }
                     )
@@ -478,7 +505,7 @@ fun AddPlaylistScreen(
                         modifier = Modifier
                             .focusRequester(cancelFocus)
                             .focusProperties {
-                                up = lastFieldFocus
+                                up = epgFocus
                                 down = cancelFocus
                             }
                     )
@@ -859,4 +886,10 @@ private fun EditPlaylistXtreamFaPreview() {
             )
         }
     }
+}
+
+/** آدرس EPG اختیاری است؛ فقط آدرس http/https معتبر ذخیره می‌شود. */
+private fun cleanEpgUrl(raw: String): String {
+    val t = raw.trim()
+    return if (t.startsWith("http://", ignoreCase = true) || t.startsWith("https://", ignoreCase = true)) t else ""
 }
