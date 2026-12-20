@@ -27,13 +27,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
+import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.MaterialTheme
@@ -537,12 +539,14 @@ fun HomeScreen(
             // Bottom Center: 6 small navigation icon buttons (Search, Archive, Lists, History, Settings, Power)
             val navItems = listOf(
                 Triple(Icons.Outlined.Search, R.string.nav_search, onSearchClick),
-                Triple(Icons.Outlined.LiveTv, R.string.nav_live, onArchiveClick),
-                Triple(Icons.AutoMirrored.Outlined.FormatListBulleted, R.string.nav_list, onPlaylistsClick),
+                Triple(Icons.Outlined.Archive, R.string.nav_live, onArchiveClick),
+                Triple(Icons.Outlined.Description, R.string.nav_list, onPlaylistsClick),
                 Triple(Icons.Outlined.History, R.string.nav_history, onHistoryClick),
                 Triple(Icons.Outlined.Settings, R.string.nav_settings, onSettingsClick),
-                Triple(Icons.Outlined.PowerSettingsNew, R.string.nav_power, onPowerClick)
+                Triple(Icons.AutoMirrored.Outlined.Logout, R.string.nav_power, onPowerClick)
             )
+
+            val navItemWidth = 72.dp * scale
 
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Row(
@@ -573,6 +577,8 @@ fun HomeScreen(
                             borderWidth = 2.5.dp * scale,
                             glowSpread = 12.dp * scale,
                             modifier = Modifier
+                                // عرض یکسان برای هر ۶ دکمه تا ردیف نسبت به مرکز صفحه متقارن بماند
+                                .width(navItemWidth)
                                 .focusRequester(currentFocus)
                                 .focusProperties {
                                     up = nearestTile
