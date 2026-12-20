@@ -56,6 +56,7 @@ import com.novaiptv.app.ui.player.VodPlayerScreen
 import com.novaiptv.app.ui.player.buildPlayerChannels
 import com.novaiptv.app.ui.playlists.PlaylistsScreen
 import com.novaiptv.app.ui.search.SearchScreen
+import com.novaiptv.app.ui.settings.SettingsHost
 import com.novaiptv.app.ui.settings.SettingsScreen
 import com.novaiptv.app.ui.theme.NovaIptvTheme
 import com.novaiptv.app.ui.vod.VodNavState
@@ -273,19 +274,24 @@ class MainActivity : AppCompatActivity() {
                             )
                         }
                         Screen.SETTINGS -> {
-                            SettingsScreen(
-                                currentLanguage = currentLanguage,
-                                onSelectLanguage = { languageCode ->
-                                    coroutineScope.launch {
-                                        languageManager.setLanguage(languageCode)
-                                    }
-                                },
-                                onBackClick = { currentScreen = Screen.HOME },
-                                currentBackend = playerBackend,
-                                onSelectBackend = { selected ->
-                                    PlayerPrefs.setBackend(applicationContext, selected)
-                                    selected.decode?.let { VlcEngine.setMode(applicationContext, it) }
-                                    playerBackend = selected
+                            SettingsHost(
+                                onExit = { currentScreen = Screen.HOME },
+                                languageContent = { onBack ->
+                                    SettingsScreen(
+                                        currentLanguage = currentLanguage,
+                                        onSelectLanguage = { languageCode ->
+                                            coroutineScope.launch {
+                                                languageManager.setLanguage(languageCode)
+                                            }
+                                        },
+                                        onBackClick = onBack,
+                                        currentBackend = playerBackend,
+                                        onSelectBackend = { selected ->
+                                            PlayerPrefs.setBackend(applicationContext, selected)
+                                            selected.decode?.let { VlcEngine.setMode(applicationContext, it) }
+                                            playerBackend = selected
+                                        }
+                                    )
                                 }
                             )
                         }
