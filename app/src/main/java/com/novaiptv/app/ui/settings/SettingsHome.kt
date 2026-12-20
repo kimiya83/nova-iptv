@@ -122,6 +122,9 @@ fun SettingsHost(
     } else if (tile.id == "language") {
         BackHandler { current = null }
         languageContent { current = null }
+    } else if (tile.id == "playback") {
+        BackHandler { current = null }
+        PlaybackSettingsScreen()
     } else {
         BackHandler { current = null }
         SettingsPlaceholderScreen(tile = tile, onBack = { current = null })
