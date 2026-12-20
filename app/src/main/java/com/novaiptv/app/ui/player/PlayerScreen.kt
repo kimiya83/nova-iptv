@@ -5,15 +5,18 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.os.Handler
 import android.os.Looper
+import android.view.SurfaceView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -21,6 +24,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,9 +54,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.novaiptv.app.R
-import com.novaiptv.app.player.DecodeMode
+import com.novaiptv.app.player.ExoCallbacks
+import com.novaiptv.app.player.ExoEngine
 import com.novaiptv.app.player.PlayError
+import com.novaiptv.app.player.PlayerBackend
 import com.novaiptv.app.player.PlayerDiagnostics
+import com.novaiptv.app.player.PlayerPrefs
 import com.novaiptv.app.player.PlaySource
 import com.novaiptv.app.player.VlcEngine
 import kotlinx.coroutines.delay
@@ -83,7 +90,11 @@ fun PlayerScreen(
 
 /**
  * بالا / پایین / CH+ / CH-  = کانال بعدی / قبلی
- * راست = تعویض کیفیت،  چپ = حالت دیکود،  OK = نمایش/مخفی اطلاعات
+ * راست = تعویض کیفیت،  OK = نمایش/مخفی اطلاعات
+ * چپ = تعویض موتور پخش: Exo ← VLC HW ← VLC HW+Texture ← VLC SW (ذخیره می‌شود)
+ *
+ * موتور پیش‌فرض Exo است. اگر Exo هیچ‌کدام از منبع‌های یک کانال را پخش نکرد،
+ * خودکار همان کانال با VLC امتحان می‌شود (قبل از نمایش خطا).
  */
 @Composable
 fun PlayerScreen(
@@ -102,6 +113,7 @@ fun PlayerScreen(
     }
     var sourceIndex by remember { mutableIntStateOf(0) }
     var buffering by remember { mutableIntStateOf(100) }
+    var percentKnown by remember { mutableStateOf(true) }
     var failedCount by remember { mutableIntStateOf(0) }
     var error by remember { mutableStateOf<PlayError?>(null) }
     var autoAttempt by remember { mutableIntStateOf(0) }
@@ -110,18 +122,27 @@ fun PlayerScreen(
     var failureHandled by remember { mutableStateOf(false) }
     var reportedChannel by remember { mutableIntStateOf(-1) }
     var showInfo by remember { mutableStateOf(true) }
-    var mode by remember { mutableStateOf(VlcEngine.mode(context)) }
+    var videoAspect by remember { mutableFloatStateOf(16f / 9f) }
+
+    var preferredBackend by remember { mutableStateOf(PlayerPrefs.getBackend(context)) }
+    var backend by remember { mutableStateOf(preferredBackend) }
+    var fallbackTried by remember { mutableStateOf(false) }
 
     val latestChannels by rememberUpdatedState(channels)
     val latestCallback by rememberUpdatedState(onChannelChanged)
 
     val channel = channels.getOrNull(channelIndex)
     val sources = channel?.sources ?: emptyList()
+    val isVlc = backend != PlayerBackend.EXO
 
-    val layout = remember(mode) {
-        VLCVideoLayout(context).apply { keepScreenOn = true }
+    // VLCVideoLayout فقط وقتی موتور VLC است ساخته می‌شود
+    val layout = remember(backend) {
+        if (backend != PlayerBackend.EXO) {
+            VLCVideoLayout(context).apply { keepScreenOn = true }
+        } else {
+            null
+        }
     }
-    val player = remember { VlcEngine.player(context) }
 
     fun retryNow() {
         error = null
@@ -136,6 +157,8 @@ fun PlayerScreen(
         failedCount = 0
         autoAttempt = 0
         error = null
+        fallbackTried = false
+        backend = preferredBackend
     }
 
     fun changeSource(step: Int) {
@@ -145,81 +168,192 @@ fun PlayerScreen(
         error = null
     }
 
-    fun nextMode() {
-        val all = DecodeMode.values()
-        val m = all[(mode.ordinal + 1) % all.size]
-        VlcEngine.setMode(context, m)
-        mode = m
+    fun nextBackend() {
+        val all = PlayerBackend.values()
+        val b = all[(preferredBackend.ordinal + 1) % all.size]
+        PlayerPrefs.setBackend(context, b)
+        val d = b.decode
+        if (d != null) VlcEngine.setMode(context, d)
+        preferredBackend = b
+        backend = b
+        fallbackTried = false
+        failedCount = 0
+        error = null
     }
 
-    fun handleFailure() {
+    /** engineReason: دلیل دقیق از Exo (برای VLC null است). */
+    fun handleFailure(engineReason: PlayError?) {
         if (failureHandled) return
         failureHandled = true
+
         val list = latestChannels.getOrNull(channelIndex)?.sources ?: emptyList()
         if (list.isEmpty()) return
+
         failedCount += 1
         if (failedCount < list.size) {
+            // اول منبع‌های دیگر همین کانال
             sourceIndex = (sourceIndex + 1) % list.size
-        } else {
-            val url = list.getOrNull(sourceIndex)?.url ?: ""
-            val stamp = session
-            scope.launch {
-                val reason = PlayerDiagnostics.classify(context, url)
-                if (stamp == session) error = reason
-            }
+            return
+        }
+
+        // همهٔ منبع‌ها روی این موتور شکست خوردند
+        if (backend == PlayerBackend.EXO && !fallbackTried &&
+            engineReason !is PlayError.NoNetwork
+        ) {
+            fallbackTried = true
+            failedCount = 0
+            sourceIndex = 0
+            backend = PlayerBackend.fromDecode(VlcEngine.mode(context))
+            return
+        }
+
+        if (engineReason != null) {
+            error = engineReason
+            return
+        }
+
+        val url = list.getOrNull(sourceIndex)?.url ?: ""
+        val stamp = session
+        scope.launch {
+            val reason = PlayerDiagnostics.classify(context, url)
+            if (stamp == session) error = reason
         }
     }
 
-    // رویدادهای پلیر
-    DisposableEffect(Unit) {
-        player.setEventListener(object : MediaPlayer.EventListener {
-            override fun onEvent(event: MediaPlayer.Event) {
-                when (event.type) {
-                    MediaPlayer.Event.Buffering -> {
-                        buffering = event.buffering.toInt()
-                    }
-                    MediaPlayer.Event.Playing -> {
-                        failedCount = 0
-                        autoAttempt = 0
-                        error = null
-                        buffering = 100
-                        if (reportedChannel != channelIndex) {
-                            reportedChannel = channelIndex
-                            latestCallback(channelIndex)
+    fun onStartedPlaying() {
+        failedCount = 0
+        autoAttempt = 0
+        error = null
+        buffering = 100
+        if (reportedChannel != channelIndex) {
+            reportedChannel = channelIndex
+            latestCallback(channelIndex)
+        }
+    }
+
+    // رویدادهای VLC (فقط وقتی موتور VLC فعال است؛ LibVLC تنبل ساخته می‌شود)
+    DisposableEffect(isVlc) {
+        if (isVlc) {
+            val vlc = try {
+                VlcEngine.player(context)
+            } catch (e: Throwable) {
+                null
+            }
+            if (vlc == null) {
+                error = PlayError.Unplayable
+            } else {
+                vlc.setEventListener(object : MediaPlayer.EventListener {
+                    override fun onEvent(event: MediaPlayer.Event) {
+                        when (event.type) {
+                            MediaPlayer.Event.Buffering -> {
+                                percentKnown = true
+                                buffering = event.buffering.toInt()
+                            }
+                            MediaPlayer.Event.Playing -> onStartedPlaying()
+                            MediaPlayer.Event.EncounteredError -> handleFailure(null)
+                            MediaPlayer.Event.EndReached -> handleFailure(null)
+                            else -> Unit
                         }
                     }
-                    MediaPlayer.Event.EncounteredError -> handleFailure()
-                    MediaPlayer.Event.EndReached -> handleFailure()
-                    else -> Unit
-                }
+                })
             }
-        })
-        onDispose {
-            player.setEventListener(null)
-            VlcEngine.stop()
+            onDispose {
+                try {
+                    vlc?.setEventListener(null)
+                } catch (e: Throwable) {
+                }
+                VlcEngine.stop()
+            }
+        } else {
+            onDispose { }
         }
     }
 
-    // اتصال تصویر
+    // اتصال تصویر VLC
     DisposableEffect(layout) {
-        player.attachViews(layout, null, false, mode.textureView)
-        onDispose { player.detachViews() }
+        val l = layout
+        val vlc = if (l != null) {
+            try {
+                VlcEngine.player(context)
+            } catch (e: Throwable) {
+                null
+            }
+        } else {
+            null
+        }
+        if (l != null && vlc != null) {
+            try {
+                vlc.attachViews(l, null, false, backend.decode?.textureView ?: false)
+            } catch (e: Throwable) {
+                error = PlayError.Unplayable
+            }
+        }
+        onDispose {
+            if (l != null && vlc != null) {
+                try {
+                    vlc.detachViews()
+                } catch (e: Throwable) {
+                }
+            }
+        }
+    }
+
+    // رویدادهای Exo (فقط وقتی موتور Exo فعال است)
+    DisposableEffect(isVlc) {
+        if (!isVlc) {
+            ExoEngine.setCallbacks(context, object : ExoCallbacks {
+                override fun onPlaying() {
+                    onStartedPlaying()
+                }
+
+                override fun onBuffering(active: Boolean) {
+                    percentKnown = false
+                    buffering = if (active) 0 else 100
+                }
+
+                override fun onFailure(reason: PlayError) {
+                    handleFailure(reason)
+                }
+
+                override fun onVideoAspect(aspect: Float) {
+                    if (aspect > 0f) videoAspect = aspect
+                }
+            })
+            onDispose {
+                ExoEngine.setCallbacks(context, null)
+                ExoEngine.stop()
+            }
+        } else {
+            onDispose { }
+        }
+    }
+
+    // آزاد کردن Exo هنگام خروج از پلیر (دیکودرهای سخت‌افزاری آزاد شوند)
+    DisposableEffect(Unit) {
+        onDispose { ExoEngine.release() }
     }
 
     // پخش (تأخیر کوتاه برای زدن پشت‌سرهم کلیدها)
-    LaunchedEffect(channelIndex, sourceIndex, mode, playToken) {
+    LaunchedEffect(channelIndex, sourceIndex, backend, playToken) {
         val url = latestChannels.getOrNull(channelIndex)
             ?.sources?.getOrNull(sourceIndex)?.url
         if (url != null) {
             delay(250)
             session += 1
             failureHandled = false
-            VlcEngine.play(context, url)
+            val started = if (backend == PlayerBackend.EXO) {
+                VlcEngine.stop()
+                ExoEngine.play(context, url)
+            } else {
+                ExoEngine.stop()
+                VlcEngine.play(context, url)
+            }
+            if (!started) handleFailure(null)
         }
     }
 
     // نمایش کوتاه اطلاعات کانال
-    LaunchedEffect(channelIndex, sourceIndex, mode) {
+    LaunchedEffect(channelIndex, sourceIndex, backend) {
         showInfo = true
         delay(3000)
         showInfo = false
@@ -285,6 +419,7 @@ fun PlayerScreen(
             if (event == Lifecycle.Event.ON_STOP) {
                 wasStopped = true
                 VlcEngine.stop()
+                ExoEngine.stop()
             } else if (event == Lifecycle.Event.ON_START && wasStopped) {
                 wasStopped = false
                 playToken += 1
@@ -326,7 +461,7 @@ fun PlayerScreen(
                                 true
                             }
                             Key.DirectionLeft -> {
-                                nextMode()
+                                nextBackend()
                                 true
                             }
                             Key.DirectionCenter, Key.Enter -> {
@@ -340,8 +475,15 @@ fun PlayerScreen(
                 .focusRequester(mainFocus)
                 .focusable()
         ) {
-            key(layout) {
-                AndroidView(factory = { layout }, modifier = Modifier.fillMaxSize())
+            if (isVlc) {
+                val l = layout
+                if (l != null) {
+                    key(l) {
+                        AndroidView(factory = { l }, modifier = Modifier.fillMaxSize())
+                    }
+                }
+            } else {
+                ExoSurface(aspect = videoAspect)
             }
 
             if (showInfo && channel != null) {
@@ -350,7 +492,7 @@ fun PlayerScreen(
                 parts.add(channel.number.toString() + "  " + channel.title)
                 if (label.isNotEmpty()) parts.add(label)
                 if (sources.size > 1) parts.add("${sourceIndex + 1}/${sources.size}")
-                parts.add(mode.label)
+                parts.add(backend.label)
                 Text(
                     text = parts.joinToString("  •  "),
                     color = Color.White,
@@ -364,12 +506,19 @@ fun PlayerScreen(
             }
 
             if (buffering < 100 && error == null) {
-                Text(
-                    text = "$buffering%",
-                    color = Color.White,
-                    fontSize = 22.sp,
-                    modifier = Modifier.align(Alignment.Center)
-                )
+                if (percentKnown) {
+                    Text(
+                        text = "$buffering%",
+                        color = Color.White,
+                        fontSize = 22.sp,
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+                } else {
+                    CircularProgressIndicator(
+                        color = Color.White,
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+                }
             }
 
             val currentError = error
@@ -408,6 +557,23 @@ fun PlayerScreen(
                 }
             }
         }
+    }
+}
+
+/** سطح تصویر Exo با حفظ نسبت تصویر (نوار سیاه به‌جای کشیدگی). */
+@Composable
+private fun ExoSurface(aspect: Float) {
+    val context = LocalContext.current
+    val surface = remember { SurfaceView(context).apply { keepScreenOn = true } }
+    DisposableEffect(surface) {
+        ExoEngine.setSurface(context, surface)
+        onDispose { ExoEngine.clearSurface(surface) }
+    }
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        AndroidView(
+            factory = { surface },
+            modifier = Modifier.aspectRatio(if (aspect > 0f) aspect else 16f / 9f)
+        )
     }
 }
 
