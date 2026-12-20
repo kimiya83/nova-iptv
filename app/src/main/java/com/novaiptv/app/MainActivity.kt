@@ -45,6 +45,7 @@ import com.novaiptv.app.ui.player.PlayerScreen
 import com.novaiptv.app.ui.player.buildPlayerChannels
 import com.novaiptv.app.ui.playlists.PlaylistsScreen
 import com.novaiptv.app.ui.search.SearchScreen
+import com.novaiptv.app.ui.settings.SettingsHost
 import com.novaiptv.app.ui.settings.SettingsScreen
 import com.novaiptv.app.ui.theme.NovaIptvTheme
 import kotlinx.coroutines.launch
@@ -177,14 +178,19 @@ class MainActivity : AppCompatActivity() {
                             )
                         }
                         Screen.SETTINGS -> {
-                            SettingsScreen(
-                                currentLanguage = currentLanguage,
-                                onSelectLanguage = { languageCode ->
-                                    coroutineScope.launch {
-                                        languageManager.setLanguage(languageCode)
-                                    }
-                                },
-                                onBackClick = { currentScreen = Screen.HOME }
+                            SettingsHost(
+                                onExit = { currentScreen = Screen.HOME },
+                                languageContent = { onBack ->
+                                    SettingsScreen(
+                                        currentLanguage = currentLanguage,
+                                        onSelectLanguage = { languageCode ->
+                                            coroutineScope.launch {
+                                                languageManager.setLanguage(languageCode)
+                                            }
+                                        },
+                                        onBackClick = onBack
+                                    )
+                                }
                             )
                         }
                         Screen.PLAYLISTS -> {
