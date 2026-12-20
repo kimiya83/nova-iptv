@@ -123,4 +123,17 @@
     <string name="home_continue">Continue: %1$s</string>
     <string name="settings_player_engine">Player engine</string>
     <string name="settings_player_engine_dialog_title">Select player engine</string>
+
+    <!-- Movies & Series -->
+    <string name="vod_tab_movies">Movies</string>
+    <string name="vod_tab_series">Series</string>
+    <string name="vod_empty">Nothing here yet</string>
+    <string name="vod_only_xtream">Movies and series are only available for Xtream Codes playlists</string>
+    <string name="vod_no_playlist">Add an Xtream Codes playlist first</string>
+    <string name="action_play">Play</string>
+    <string name="vod_resume_from">Resume from %1$s</string>
+    <string name="vod_play_from_start">Play from start</string>
+    <string name="vod_season">Season %1$s</string>
+    <string name="vod_episode_label">Season %1$s · Episode %2$s · %3$s</string>
+    <string name="vod_error_unplayable">This video couldn\'t be played. The address or format may be unsupported.</string>
 </resources>

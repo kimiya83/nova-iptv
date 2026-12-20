@@ -123,4 +123,17 @@
     <string name="home_continue">ادامه: %1$s</string>
     <string name="settings_player_engine">موتور پخش</string>
     <string name="settings_player_engine_dialog_title">انتخاب موتور پخش</string>
+
+    <!-- فیلم و سریال -->
+    <string name="vod_tab_movies">فیلم‌ها</string>
+    <string name="vod_tab_series">سریال‌ها</string>
+    <string name="vod_empty">هنوز چیزی اینجا نیست</string>
+    <string name="vod_only_xtream">فیلم و سریال فقط برای لیست‌های Xtream Codes در دسترس است</string>
+    <string name="vod_no_playlist">ابتدا یک لیست Xtream Codes اضافه کنید</string>
+    <string name="action_play">پخش</string>
+    <string name="vod_resume_from">ادامه از %1$s</string>
+    <string name="vod_play_from_start">پخش از ابتدا</string>
+    <string name="vod_season">فصل %1$s</string>
+    <string name="vod_episode_label">فصل %1$s · قسمت %2$s · %3$s</string>
+    <string name="vod_error_unplayable">این ویدیو پخش نشد. ممکن است آدرس یا فرمت آن پشتیبانی نشود</string>
 </resources>
