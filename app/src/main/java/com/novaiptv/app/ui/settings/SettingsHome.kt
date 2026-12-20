@@ -1,12 +1,12 @@
 package com.novaiptv.app.ui.settings
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -44,16 +44,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -61,13 +59,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.novaiptv.app.ui.components.novaFocusSurface
 
 // ───────────────────────── Colors ─────────────────────────
 private val Cyan = Color(0xFF00D4F0)
 private val BgTop = Color(0xFF050B14)
 private val BgBottom = Color(0xFF0D1B2A)
 private val CardNormal = Color(0xFF0E2236)
-private val CardFocused = Color(0xFF123550)
 private val CardBorder = Color(0xFF1E3A55)
 private val TextSecondary = Color(0xFFB0C4D8)
 private val NewBadge = Color(0xFF22C55E)
@@ -175,6 +173,7 @@ fun SettingsGridScreen(onTileClick: (SettingsTile) -> Unit) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(4),
             modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(10.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -214,14 +213,15 @@ fun SettingsGridScreen(onTileClick: (SettingsTile) -> Unit) {
 
 @Composable
 private fun SimpleModeSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(24.dp)
+    val interactionSource = remember { MutableInteractionSource() }
     Row(
         modifier = Modifier
-            .clip(shape)
-            .border(if (focused) 3.dp else 1.dp, if (focused) Cyan else CardBorder, shape)
-            .onFocusChanged { focused = it.isFocused }
-            .clickable { onCheckedChange(!checked) }
+            .novaFocusSurface(
+                interactionSource = interactionSource,
+                shape = RoundedCornerShape(24.dp),
+                unfocusedBorderColor = CardBorder,
+                onClick = { onCheckedChange(!checked) },
+            )
             .padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -246,20 +246,19 @@ private fun SettingsTileCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var focused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(targetValue = if (focused) 1.05f else 1f, label = "tileScale")
-    val shape = RoundedCornerShape(16.dp)
+    val interactionSource = remember { MutableInteractionSource() }
 
-    // NOTE: onFocusChanged must come BEFORE clickable in the chain.
+    // Same focus look as the rest of the app (cyan border + glow + 1.08 scale), from NovaFocus.kt.
     Box(
         modifier = modifier
             .height(120.dp)
-            .scale(scale)
-            .clip(shape)
-            .background(if (focused) CardFocused else CardNormal)
-            .border(if (focused) 3.dp else 1.dp, if (focused) Cyan else CardBorder, shape)
-            .onFocusChanged { focused = it.isFocused }
-            .clickable(onClick = onClick)
+            .novaFocusSurface(
+                interactionSource = interactionSource,
+                shape = RoundedCornerShape(16.dp),
+                unfocusedContainerColor = CardNormal,
+                unfocusedBorderColor = CardBorder,
+                onClick = onClick,
+            )
             .padding(16.dp),
     ) {
         Row(
