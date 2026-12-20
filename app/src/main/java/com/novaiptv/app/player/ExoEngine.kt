@@ -11,8 +11,11 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 
 /** رویدادهای Exo که PlayerScreen لازم دارد. همه روی ترد اصلی صدا زده می‌شوند. */
 interface ExoCallbacks {
@@ -30,16 +33,44 @@ object ExoEngine {
     private var player: ExoPlayer? = null
     private var listener: Player.Listener? = null
 
+    // تنظیم‌شده برای این تلویزیون: ۱٫۵ گیگ رم (Low-RAM) و اینترنت ناپایدار.
+    private const val MIN_BUFFER_MS = 30_000          // تا این مقدار بافر پر نگه داشته می‌شود
+    private const val MAX_BUFFER_MS = 60_000          // سقف بافر
+    private const val START_BUFFER_MS = 2_500         // شروع سریع پخش / تعویض کانال
+    private const val REBUFFER_MS = 6_000             // بعد از قطعی، کمی بیشتر پر شود تا دوباره نپرد
+    private const val MAX_BUFFER_BYTES = 48 * 1024 * 1024  // سقف حافظه بافر، برای محافظت از رم
+    private const val LOAD_RETRY_COUNT = 4            // تلاش مجدد قبل از اعلام خطا (و رفتن به VLC)
+
     private fun build(context: Context): ExoPlayer {
         val app = context.applicationContext
         val http = DefaultHttpDataSource.Factory()
             .setUserAgent(USER_AGENT)
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(10_000)
-            .setReadTimeoutMs(10_000)
+            .setReadTimeoutMs(15_000)
         val dataSource = DefaultDataSource.Factory(app, http)
-        return ExoPlayer.Builder(app)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSource))
+
+        val mediaSourceFactory = DefaultMediaSourceFactory(dataSource)
+            .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(LOAD_RETRY_COUNT))
+
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(
+                MIN_BUFFER_MS,
+                MAX_BUFFER_MS,
+                START_BUFFER_MS,
+                REBUFFER_MS
+            )
+            .setTargetBufferBytes(MAX_BUFFER_BYTES)
+            .setPrioritizeTimeOverSizeThresholds(false)
+            .build()
+
+        // اگر دکودر اول باز نشد، خودکار دکودر دیگر را امتحان کند
+        val renderers = DefaultRenderersFactory(app)
+            .setEnableDecoderFallback(true)
+
+        return ExoPlayer.Builder(app, renderers)
+            .setMediaSourceFactory(mediaSourceFactory)
+            .setLoadControl(loadControl)
             .build()
     }
 
