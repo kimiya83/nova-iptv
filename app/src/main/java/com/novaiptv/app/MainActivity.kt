@@ -32,6 +32,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.novaiptv.app.data.Channel
 import com.novaiptv.app.data.ChannelRepository
+import com.novaiptv.app.data.epg.EpgFormat
+import com.novaiptv.app.data.epg.EpgRepository
 import com.novaiptv.app.data.playlist.PlaylistRepository
 import com.novaiptv.app.data.playlist.PlaylistType
 import com.novaiptv.app.data.xtream.VodPlayItem
@@ -45,6 +47,7 @@ import com.novaiptv.app.player.PlayerPrefs
 import com.novaiptv.app.player.VlcEngine
 import com.novaiptv.app.ui.addplaylist.AddPlaylistScreen
 import com.novaiptv.app.ui.channels.ChannelListScreen
+import com.novaiptv.app.ui.guide.GuideScreen
 import com.novaiptv.app.ui.history.HistoryScreen
 import com.novaiptv.app.ui.home.HomeScreen
 import com.novaiptv.app.ui.player.PlayerChannel
@@ -70,7 +73,8 @@ private enum class Screen {
     HISTORY,
     PLAYER,
     VOD,
-    VOD_PLAYER
+    VOD_PLAYER,
+    GUIDE
 }
 
 /** یک کانال در صف پخش، همراه با لیستی که از آن آمده (برای تاریخچه). */
@@ -89,6 +93,7 @@ class MainActivity : AppCompatActivity() {
             val userDataRepository = remember { UserDataRepository(applicationContext) }
             val channelRepository = remember { ChannelRepository(applicationContext) }
             val vodRepository = remember { VodRepository(applicationContext) }
+            val epgRepository = remember { EpgRepository(applicationContext) }
             val vodProgressStore = remember { VodProgressStore(applicationContext) }
             val vodNavState = remember { VodNavState() }
             val coroutineScope = rememberCoroutineScope()
@@ -149,6 +154,7 @@ class MainActivity : AppCompatActivity() {
                     Screen.SEARCH,
                     Screen.HISTORY,
                     Screen.VOD,
+                    Screen.GUIDE,
                     Screen.SETTINGS,
                     Screen.HOME -> Screen.HOME
                 }
@@ -211,6 +217,18 @@ class MainActivity : AppCompatActivity() {
                                             Toast.LENGTH_LONG
                                         ).show()
                                         else -> currentScreen = Screen.VOD
+                                    }
+                                },
+                                onGuideClick = {
+                                    val list = playlistRepository.playlists.value
+                                    if (list.isEmpty()) {
+                                        Toast.makeText(
+                                            applicationContext,
+                                            getString(R.string.channels_empty_no_playlist),
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    } else {
+                                        currentScreen = Screen.GUIDE
                                     }
                                 },
                                 onSearchClick = { currentScreen = Screen.SEARCH },
@@ -415,6 +433,27 @@ class MainActivity : AppCompatActivity() {
                                 playlistRepository = playlistRepository
                             )
                         }
+                        Screen.GUIDE -> {
+                            val active = playlists.firstOrNull { it.id == activePlaylistId }
+                                ?: playlists.firstOrNull()
+                            if (active != null) {
+                                GuideScreen(
+                                    playlist = active,
+                                    channelRepository = channelRepository,
+                                    epgRepository = epgRepository,
+                                    onBackClick = { currentScreen = Screen.HOME },
+                                    onChannelClick = { channels, index ->
+                                        playQueue(
+                                            Screen.GUIDE,
+                                            channels.map { QueueItem(active.id, it) },
+                                            index
+                                        )
+                                    }
+                                )
+                            } else {
+                                currentScreen = Screen.HOME
+                            }
+                        }
                         Screen.VOD -> {
                             val active = playlists.firstOrNull { it.id == activePlaylistId }
                                 ?: playlists.firstOrNull()
@@ -475,6 +514,16 @@ class MainActivity : AppCompatActivity() {
                                 PlayerScreen(
                                     channels = playerChannels,
                                     startIndex = playerStartIndex,
+                                    epgLine = { i ->
+                                        val ch = queue.getOrNull(i)?.channel
+                                        val nn = if (ch != null) epgRepository.nowNext(ch) else null
+                                        val cur = nn?.now
+                                        if (cur != null) {
+                                            cur.title + " (" + EpgFormat.range(applicationContext, cur) + ")"
+                                        } else {
+                                            ""
+                                        }
+                                    },
                                     onChannelChanged = { index ->
                                         queue.getOrNull(index)?.let { item ->
                                             coroutineScope.launch {
