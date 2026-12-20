@@ -32,6 +32,7 @@ import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
@@ -105,7 +106,9 @@ fun HomeScreen(
     onSearchClick: () -> Unit = {},
     onArchiveClick: () -> Unit = {},
     onPlaylistsClick: () -> Unit = {},
-    onHistoryClick: () -> Unit = {}
+    onHistoryClick: () -> Unit = {},
+    lastChannelName: String? = null,
+    onContinueClick: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -124,6 +127,13 @@ fun HomeScreen(
     val isConnected = rememberNetworkConnectedState(context)
 
     val addPlaylistFocus = remember { FocusRequester() }
+    val continueFocus = remember { FocusRequester() }
+    val hasContinue = !lastChannelName.isNullOrBlank()
+    val topFocus = if (hasContinue) continueFocus else addPlaylistFocus
+    val continueName = remember(lastChannelName) {
+        val n = lastChannelName.orEmpty()
+        if (n.length > 18) n.take(18) + "…" else n
+    }
     val tileLiveFocus = remember { FocusRequester() }
     val tileSportsFocus = remember { FocusRequester() }
     val tileMoviesFocus = remember { FocusRequester() }
@@ -313,27 +323,59 @@ fun HomeScreen(
                 )
             }
 
-            // Top End (Top Left in RTL, Top Right in LTR): Add Playlist pill button
-            NovaPillButton(
-                icon = Icons.Outlined.Add,
-                text = stringResource(R.string.action_add_playlist),
-                onClick = onAddPlaylistClick,
-                iconSize = 22.dp * scale,
-                textFontSize = (16f * scale).sp,
-                horizontalPadding = 18.dp * scale,
-                verticalPadding = 10.dp * scale,
-                borderWidth = 2.5.dp * scale,
-                glowSpread = 14.dp * scale,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .focusRequester(addPlaylistFocus)
-                    .focusProperties {
-                        up = addPlaylistFocus
-                        down = if (isRtl) tileSportsFocus else tileLiveFocus
-                        left = addPlaylistFocus
-                        right = addPlaylistFocus
-                    }
-            )
+            // Top End (Top Left in RTL, Top Right in LTR): Add Playlist + Continue last channel
+            Column(
+                modifier = Modifier.align(Alignment.TopEnd),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(8.dp * scale)
+            ) {
+                NovaPillButton(
+                    icon = Icons.Outlined.Add,
+                    text = stringResource(R.string.action_add_playlist),
+                    onClick = onAddPlaylistClick,
+                    iconSize = 22.dp * scale,
+                    textFontSize = (16f * scale).sp,
+                    horizontalPadding = 18.dp * scale,
+                    verticalPadding = 10.dp * scale,
+                    borderWidth = 2.5.dp * scale,
+                    glowSpread = 14.dp * scale,
+                    modifier = Modifier
+                        .focusRequester(addPlaylistFocus)
+                        .focusProperties {
+                            up = addPlaylistFocus
+                            down = if (hasContinue) {
+                                continueFocus
+                            } else if (isRtl) {
+                                tileSportsFocus
+                            } else {
+                                tileLiveFocus
+                            }
+                            left = addPlaylistFocus
+                            right = addPlaylistFocus
+                        }
+                )
+                if (hasContinue) {
+                    NovaPillButton(
+                        icon = Icons.Outlined.PlayArrow,
+                        text = stringResource(R.string.home_continue, continueName),
+                        onClick = onContinueClick,
+                        iconSize = 22.dp * scale,
+                        textFontSize = (16f * scale).sp,
+                        horizontalPadding = 18.dp * scale,
+                        verticalPadding = 10.dp * scale,
+                        borderWidth = 2.5.dp * scale,
+                        glowSpread = 14.dp * scale,
+                        modifier = Modifier
+                            .focusRequester(continueFocus)
+                            .focusProperties {
+                                up = addPlaylistFocus
+                                down = if (isRtl) tileSportsFocus else tileLiveFocus
+                                left = continueFocus
+                                right = continueFocus
+                            }
+                    )
+                }
+            }
 
             // Center: 2x2 main tiles
             val tileIconSize = 72.dp * scale
@@ -361,7 +403,7 @@ fun HomeScreen(
                             label = stringResource(R.string.tile_live_stream),
                             onClick = onLiveClick,
                             focusRequester = tileLiveFocus,
-                            upFocus = addPlaylistFocus,
+                            upFocus = topFocus,
                             downFocus = tileMoviesFocus,
                             leftFocus = if (isRtl) tileSportsFocus else tileLiveFocus,
                             rightFocus = if (isRtl) tileLiveFocus else tileSportsFocus,
@@ -387,7 +429,7 @@ fun HomeScreen(
                             label = stringResource(R.string.tile_sports),
                             onClick = onSportClick,
                             focusRequester = tileSportsFocus,
-                            upFocus = addPlaylistFocus,
+                            upFocus = topFocus,
                             downFocus = tileGuideFocus,
                             leftFocus = if (isRtl) tileSportsFocus else tileLiveFocus,
                             rightFocus = if (isRtl) tileLiveFocus else tileSportsFocus,
