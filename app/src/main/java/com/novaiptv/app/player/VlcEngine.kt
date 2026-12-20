@@ -27,8 +27,8 @@ object VlcEngine {
     private var player: MediaPlayer? = null
 
     private val options = arrayListOf(
-        "--network-caching=1200",
-        "--live-caching=1200",
+        "--network-caching=3000",
+        "--live-caching=3000",
         "--file-caching=1000",
         "--clock-jitter=0",
         "--clock-synchro=0",
