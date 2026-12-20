@@ -26,24 +26,27 @@ object VlcEngine {
     private var libVlc: LibVLC? = null
     private var player: MediaPlayer? = null
 
-    private val options = arrayListOf(
-        "--network-caching=3000",
-        "--live-caching=3000",
-        "--file-caching=1000",
-        "--clock-jitter=0",
-        "--clock-synchro=0",
-        "--drop-late-frames",
-        "--avcodec-hw=any",
-        "--http-reconnect",
-        "--rtsp-tcp",
-        "--no-stats",
-        "--no-osd",
-        "--no-snapshot-preview",
-        "--no-sub-autodetect-file"
-    )
+    private fun buildOptions(context: Context): ArrayList<String> {
+        val caching = PlayerSettings.bufferProfile(context).vlcCachingMs
+        return arrayListOf(
+            "--network-caching=$caching",
+            "--live-caching=$caching",
+            "--file-caching=1000",
+            "--clock-jitter=0",
+            "--clock-synchro=0",
+            "--drop-late-frames",
+            "--avcodec-hw=any",
+            "--http-reconnect",
+            "--rtsp-tcp",
+            "--no-stats",
+            "--no-osd",
+            "--no-snapshot-preview",
+            "--no-sub-autodetect-file"
+        )
+    }
 
     private fun lib(context: Context): LibVLC =
-        libVlc ?: LibVLC(context.applicationContext, options).also { libVlc = it }
+        libVlc ?: LibVLC(context.applicationContext, buildOptions(context)).also { libVlc = it }
 
     fun player(context: Context): MediaPlayer =
         player ?: MediaPlayer(lib(context)).also { player = it }
