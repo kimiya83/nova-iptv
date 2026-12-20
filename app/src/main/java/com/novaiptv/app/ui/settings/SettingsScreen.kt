@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -44,6 +45,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -54,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.novaiptv.app.R
 import com.novaiptv.app.localization.LanguageManager
+import com.novaiptv.app.player.PlayerBackend
 import com.novaiptv.app.ui.components.NovaPillButton
 import com.novaiptv.app.ui.theme.NovaBackground
 import com.novaiptv.app.ui.theme.NovaBackgroundElevated
@@ -66,9 +69,12 @@ fun SettingsScreen(
     currentLanguage: String,
     onSelectLanguage: (String) -> Unit,
     onBackClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    currentBackend: PlayerBackend = PlayerBackend.EXO,
+    onSelectBackend: (PlayerBackend) -> Unit = {}
 ) {
     var showLanguageDialog by remember { mutableStateOf(false) }
+    var showEngineDialog by remember { mutableStateOf(false) }
     val languageRowFocus = remember { FocusRequester() }
 
     LaunchedEffect(Unit) {
@@ -121,7 +127,8 @@ fun SettingsScreen(
 
             Spacer(modifier = Modifier.height(40.dp))
 
-            SettingsLanguageRow(
+            SettingsValueRow(
+                icon = Icons.Outlined.Language,
                 label = stringResource(R.string.settings_language_label),
                 currentValue = currentLanguageDisplay,
                 onClick = { showLanguageDialog = true },
@@ -129,6 +136,18 @@ fun SettingsScreen(
                     .widthIn(max = 720.dp)
                     .fillMaxWidth()
                     .focusRequester(languageRowFocus)
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            SettingsValueRow(
+                icon = Icons.Outlined.PlayArrow,
+                label = stringResource(R.string.settings_player_engine),
+                currentValue = currentBackend.label,
+                onClick = { showEngineDialog = true },
+                modifier = Modifier
+                    .widthIn(max = 720.dp)
+                    .fillMaxWidth()
             )
         }
 
@@ -142,11 +161,23 @@ fun SettingsScreen(
                 onDismiss = { showLanguageDialog = false }
             )
         }
+
+        if (showEngineDialog) {
+            EngineSelectionDialog(
+                currentBackend = currentBackend,
+                onSelect = { selected ->
+                    showEngineDialog = false
+                    onSelectBackend(selected)
+                },
+                onDismiss = { showEngineDialog = false }
+            )
+        }
     }
 }
 
 @Composable
-private fun SettingsLanguageRow(
+private fun SettingsValueRow(
+    icon: ImageVector,
     label: String,
     currentValue: String,
     onClick: () -> Unit,
@@ -197,7 +228,7 @@ private fun SettingsLanguageRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
-            imageVector = Icons.Outlined.Language,
+            imageVector = icon,
             contentDescription = null,
             tint = if (isFocused) MaterialTheme.colorScheme.primary else NovaTextPrimary,
             modifier = Modifier.size(28.dp)
@@ -292,6 +323,64 @@ private fun LanguageSelectionDialog(
                         .fillMaxWidth()
                         .focusRequester(englishFocus)
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EngineSelectionDialog(
+    currentBackend: PlayerBackend,
+    onSelect: (PlayerBackend) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val options = remember { PlayerBackend.values().toList() }
+    val requesters = remember { options.map { FocusRequester() } }
+
+    LaunchedEffect(currentBackend) {
+        runCatching { requesters[options.indexOf(currentBackend)].requestFocus() }
+    }
+
+    Dialog(onDismissRequest = onDismiss) {
+        val dialogShape = RoundedCornerShape(20.dp)
+        Surface(
+            modifier = Modifier
+                .widthIn(min = 320.dp, max = 460.dp)
+                .fillMaxWidth()
+                .border(
+                    width = 1.dp,
+                    color = NovaTextSecondary.copy(alpha = 0.35f),
+                    shape = dialogShape
+                ),
+            shape = dialogShape,
+            color = NovaBackgroundElevated
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_player_engine_dialog_title),
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    color = NovaTextPrimary,
+                    textAlign = TextAlign.Start,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                options.forEachIndexed { index, option ->
+                    LanguageOptionRow(
+                        title = option.label,
+                        isSelected = option == currentBackend,
+                        onClick = { onSelect(option) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(requesters[index])
+                    )
+                }
             }
         }
     }
