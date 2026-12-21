@@ -197,10 +197,15 @@ fun SearchScreen(
     var searchResults by remember { mutableStateOf<List<Channel>>(emptyList()) }
 
     LaunchedEffect(playlistsRepo) {
-        if (!playlistsRepo.isLoaded.value) playlistsRepo.load()
+        if (!playlistsRepo.isLoaded.value) {
+            playlistsRepo.load()
+        }
     }
+
     LaunchedEffect(userRepo) {
-        if (!userRepo.isLoaded.value) userRepo.load()
+        if (!userRepo.isLoaded.value) {
+            userRepo.load()
+        }
     }
 
     LaunchedEffect(isLoaded, activePlaylistSourceKey, reloadTrigger) {
@@ -208,12 +213,14 @@ fun SearchScreen(
             uiState = SearchUiState.Loading
             return@LaunchedEffect
         }
+
         val targetPlaylist: Playlist? = activePlaylist
         if (targetPlaylist == null) {
             indexedChannels = emptyList()
             uiState = SearchUiState.NoPlaylist
             return@LaunchedEffect
         }
+
         uiState = SearchUiState.Loading
         val shouldRefresh = forceRefresh
         forceRefresh = false
@@ -254,8 +261,9 @@ fun SearchScreen(
         delay(SEARCH_DEBOUNCE_MS)
         val filtered = withContext(Dispatchers.Default) {
             val normalizedQuery = normalizeSearchText(query).trim()
-            if (normalizedQuery.isEmpty()) emptyList()
-            else {
+            if (normalizedQuery.isEmpty()) {
+                emptyList()
+            } else {
                 val matches = ArrayList<Channel>(MAX_SEARCH_RESULTS)
                 for (item in indexedChannels) {
                     if (item.normalizedName.contains(normalizedQuery) ||
@@ -283,10 +291,14 @@ fun SearchScreen(
             forceRefresh = true
             reloadTrigger++
         },
-        onChannelClick = { list, idx ->
+        onChannelClick = { channel ->
             val pid = (uiState as? SearchUiState.Loaded)?.playlistId
                 ?: activePlaylist?.id.orEmpty()
-            onChannelClick(pid, list, idx)
+            onChannelClick(
+                pid,
+                searchResults,
+                searchResults.indexOf(channel).coerceAtLeast(0)
+            )
         },
         onToggleFavorite = { channel ->
             val pid = (uiState as? SearchUiState.Loaded)?.playlistId
@@ -294,4 +306,603 @@ fun SearchScreen(
             if (pid.isNotEmpty()) {
                 coroutineScope.launch {
                     val added = userRepo.toggleFavorite(pid, channel)
-                    Toast.makeText
+                    Toast.makeText(
+                        context,
+                        context.getString(
+                            if (added) R.string.favorite_added else R.string.favorite_removed
+                        ),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        },
+        modifier = modifier
+    )
+}
+
+@Composable
+fun SearchScreenContent(
+    uiState: SearchUiState,
+    query: String,
+    results: List<Channel>,
+    favoriteUrls: Set<String>,
+    onQueryChange: (String) -> Unit,
+    onBackClick: () -> Unit,
+    onAddPlaylistClick: () -> Unit,
+    onRetryClick: () -> Unit,
+    onChannelClick: (Channel) -> Unit,
+    onToggleFavorite: (Channel) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+
+    val backFocus = remember { FocusRequester() }
+    val actionFocus = remember { FocusRequester() }
+    val searchFieldFocus = remember { FocusRequester() }
+    val firstResultFocus = remember { FocusRequester() }
+    var requestedLoadedFocus by remember { mutableStateOf(false) }
+
+    LaunchedEffect(uiState) {
+        when (uiState) {
+            SearchUiState.Loading -> Unit
+            SearchUiState.NoPlaylist,
+            is SearchUiState.Error -> {
+                requestedLoadedFocus = false
+                runCatching { actionFocus.requestFocus() }
+            }
+            is SearchUiState.Loaded -> {
+                if (!requestedLoadedFocus) {
+                    requestedLoadedFocus = true
+                    runCatching { searchFieldFocus.requestFocus() }
+                }
+            }
+        }
+    }
+
+    val fieldInteractionSource = remember { MutableInteractionSource() }
+    val isFieldFocused by fieldInteractionSource.collectIsFocusedAsState()
+    val hasResults = query.isNotBlank() && results.isNotEmpty()
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        NovaBackground,
+                        NovaBackgroundElevated,
+                        NovaBackground
+                    )
+                )
+            )
+            .safeDrawingPadding()
+            .imePadding()
+            .padding(horizontal = 40.dp, vertical = 24.dp)
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val backDownTarget = when (uiState) {
+                    SearchUiState.NoPlaylist,
+                    is SearchUiState.Error -> actionFocus
+                    is SearchUiState.Loaded -> searchFieldFocus
+                    SearchUiState.Loading -> backFocus
+                }
+
+                NovaPillButton(
+                    icon = Icons.AutoMirrored.Outlined.ArrowBack,
+                    text = stringResource(R.string.settings_back),
+                    onClick = onBackClick,
+                    modifier = Modifier
+                        .focusRequester(backFocus)
+                        .focusProperties {
+                            up = backFocus
+                            down = backDownTarget
+                        }
+                )
+
+                Spacer(modifier = Modifier.width(20.dp))
+
+                Text(
+                    text = stringResource(R.string.search_title),
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = NovaTextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+
+                if (uiState is SearchUiState.Loaded && query.isNotBlank()) {
+                    val countText = LocaleFormatter.formatNumber(context, results.size)
+                    Text(
+                        text = stringResource(R.string.search_results_count, countText),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = NovaTextSecondary
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            when (uiState) {
+                SearchUiState.Loading -> {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            CircularProgressIndicator(
+                                color = NeonCyanAccent,
+                                strokeWidth = 3.dp
+                            )
+                            Text(
+                                text = stringResource(R.string.channels_loading),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = NovaTextPrimary
+                            )
+                        }
+                    }
+                }
+
+                SearchUiState.NoPlaylist -> {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(20.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.LiveTv,
+                                contentDescription = null,
+                                tint = NeonCyanAccent,
+                                modifier = Modifier.size(56.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.channels_empty_no_playlist),
+                                style = MaterialTheme.typography.titleLarge,
+                                color = NovaTextPrimary,
+                                textAlign = TextAlign.Center
+                            )
+                            NovaPillButton(
+                                icon = Icons.Outlined.Add,
+                                text = stringResource(R.string.action_add_playlist),
+                                onClick = onAddPlaylistClick,
+                                modifier = Modifier
+                                    .focusRequester(actionFocus)
+                                    .focusProperties {
+                                        up = backFocus
+                                        down = actionFocus
+                                    }
+                            )
+                        }
+                    }
+                }
+
+                is SearchUiState.Error -> {
+                    val localizedErrorMessage = when (uiState.type) {
+                        ChannelErrorType.NO_INTERNET_OR_DNS ->
+                            stringResource(R.string.error_no_internet_dns)
+                        ChannelErrorType.TIMEOUT ->
+                            stringResource(R.string.error_timeout)
+                        ChannelErrorType.HTTP_ERROR ->
+                            stringResource(R.string.error_http_code, uiState.httpCode ?: 0)
+                        ChannelErrorType.INVALID_FORMAT ->
+                            stringResource(R.string.error_invalid_playlist_format)
+                    }
+
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(18.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.ErrorOutline,
+                                contentDescription = null,
+                                tint = NovaError,
+                                modifier = Modifier.size(56.dp)
+                            )
+                            Text(
+                                text = localizedErrorMessage,
+                                style = MaterialTheme.typography.titleLarge,
+                                color = NovaTextPrimary,
+                                textAlign = TextAlign.Center
+                            )
+                            NovaPillButton(
+                                icon = Icons.Outlined.Refresh,
+                                text = stringResource(R.string.action_retry),
+                                onClick = onRetryClick,
+                                modifier = Modifier
+                                    .focusRequester(actionFocus)
+                                    .focusProperties {
+                                        up = backFocus
+                                        down = actionFocus
+                                    }
+                            )
+                        }
+                    }
+                }
+
+                is SearchUiState.Loaded -> {
+                    val fieldShape = RoundedCornerShape(14.dp)
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = onQueryChange,
+                        singleLine = true,
+                        interactionSource = fieldInteractionSource,
+                        textStyle = MaterialTheme.typography.titleMedium.copy(
+                            color = NovaTextPrimary,
+                            textDirection = TextDirection.Content
+                        ),
+                        placeholder = {
+                            Text(
+                                text = stringResource(R.string.search_hint),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = NovaTextSecondary
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Outlined.Search,
+                                contentDescription = null,
+                                tint = if (isFieldFocused) NeonCyanAccent else NovaTextSecondary
+                            )
+                        },
+                        shape = fieldShape,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = NeonCyanAccent,
+                            unfocusedBorderColor = NovaTextSecondary.copy(alpha = 0.45f),
+                            focusedContainerColor = NovaBackgroundElevated.copy(alpha = 0.85f),
+                            unfocusedContainerColor = NovaBackgroundElevated.copy(alpha = 0.55f),
+                            cursorColor = NeonCyanAccent,
+                            focusedTextColor = NovaTextPrimary,
+                            unfocusedTextColor = NovaTextPrimary
+                        ),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(
+                            onSearch = {
+                                keyboardController?.hide()
+                                if (hasResults) {
+                                    runCatching { firstResultFocus.requestFocus() }
+                                }
+                            }
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .shadow(
+                                elevation = if (isFieldFocused) 12.dp else 0.dp,
+                                shape = fieldShape,
+                                ambientColor = NeonCyanAccent,
+                                spotColor = NeonCyanAccent
+                            )
+                            .focusRequester(searchFieldFocus)
+                            .focusProperties {
+                                up = backFocus
+                                if (hasResults) {
+                                    down = firstResultFocus
+                                }
+                            }
+                    )
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    when {
+                        query.isBlank() -> {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.search_prompt),
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = NovaTextSecondary,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+
+                        results.isEmpty() -> {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.search_no_results),
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = NovaTextSecondary,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+
+                        else -> {
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                contentPadding = PaddingValues(vertical = 6.dp)
+                            ) {
+                                itemsIndexed(
+                                    items = results,
+                                    key = { index, channel -> "${index}_${channel.url}_${channel.name}" }
+                                ) { index, channel ->
+                                    val isFav = channel.url in favoriteUrls
+                                    val rowModifier = if (index == 0) {
+                                        Modifier
+                                            .focusRequester(firstResultFocus)
+                                            .focusProperties { up = searchFieldFocus }
+                                    } else {
+                                        Modifier
+                                    }
+                                    val starModifier = if (index == 0) {
+                                        Modifier.focusProperties { up = searchFieldFocus }
+                                    } else {
+                                        Modifier
+                                    }
+
+                                    SearchResultRow(
+                                        channel = channel,
+                                        isFavorite = isFav,
+                                        onClick = { onChannelClick(channel) },
+                                        onToggleFavorite = { onToggleFavorite(channel) },
+                                        rowModifier = rowModifier,
+                                        starModifier = starModifier
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchResultRow(
+    channel: Channel,
+    isFavorite: Boolean,
+    onClick: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    rowModifier: Modifier = Modifier,
+    starModifier: Modifier = Modifier
+) {
+    val rowInteractionSource = remember { MutableInteractionSource() }
+    val isRowFocused by rowInteractionSource.collectIsFocusedAsState()
+    val rowShape = RoundedCornerShape(14.dp)
+
+    val rowScale by animateFloatAsState(
+        targetValue = if (isRowFocused) 1.015f else 1f,
+        label = "search_row_scale"
+    )
+    val rowBorderColor by animateColorAsState(
+        targetValue = if (isRowFocused) NeonCyanAccent else NovaTextSecondary.copy(alpha = 0.22f),
+        label = "search_row_border"
+    )
+    val rowContainerColor by animateColorAsState(
+        targetValue = if (isRowFocused) {
+            NeonCyanAccent.copy(alpha = 0.14f)
+        } else {
+            NovaBackgroundElevated.copy(alpha = 0.60f)
+        },
+        label = "search_row_bg"
+    )
+
+    val starInteractionSource = remember { MutableInteractionSource() }
+    val isStarFocused by starInteractionSource.collectIsFocusedAsState()
+    val starShape = RoundedCornerShape(14.dp)
+
+    val starScale by animateFloatAsState(
+        targetValue = if (isStarFocused) 1.08f else 1f,
+        label = "search_star_scale"
+    )
+    val starBorderColor by animateColorAsState(
+        targetValue = when {
+            isStarFocused -> NeonCyanAccent
+            isFavorite -> NeonCyanAccent.copy(alpha = 0.45f)
+            else -> NovaTextSecondary.copy(alpha = 0.22f)
+        },
+        label = "search_star_border"
+    )
+    val starContainerColor by animateColorAsState(
+        targetValue = if (isStarFocused) {
+            NeonCyanAccent.copy(alpha = 0.18f)
+        } else {
+            NovaBackgroundElevated.copy(alpha = 0.60f)
+        },
+        label = "search_star_bg"
+    )
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            modifier = rowModifier
+                .weight(1f)
+                .scale(rowScale)
+                .shadow(
+                    elevation = if (isRowFocused) 12.dp else 0.dp,
+                    shape = rowShape,
+                    ambientColor = NeonCyanAccent,
+                    spotColor = NeonCyanAccent
+                )
+                .clip(rowShape)
+                .background(color = rowContainerColor, shape = rowShape)
+                .border(
+                    width = if (isRowFocused) 2.dp else 1.dp,
+                    color = rowBorderColor,
+                    shape = rowShape
+                )
+                .clickable(
+                    interactionSource = rowInteractionSource,
+                    indication = null,
+                    role = Role.Button,
+                    onClick = onClick
+                )
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = channel.name,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = if (isRowFocused) FontWeight.Bold else FontWeight.SemiBold
+                    ),
+                    color = NovaTextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (channel.group.isNotEmpty()) {
+                    Text(
+                        text = channel.group,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (isRowFocused) {
+                            NeonCyanAccent.copy(alpha = 0.9f)
+                        } else {
+                            NovaTextSecondary
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Icon(
+                imageVector = Icons.Outlined.PlayArrow,
+                contentDescription = null,
+                tint = if (isRowFocused) NeonCyanAccent else NovaTextSecondary,
+                modifier = Modifier.size(26.dp)
+            )
+        }
+
+        Box(
+            modifier = starModifier
+                .size(54.dp)
+                .scale(starScale)
+                .shadow(
+                    elevation = if (isStarFocused) 12.dp else 0.dp,
+                    shape = starShape,
+                    ambientColor = NeonCyanAccent,
+                    spotColor = NeonCyanAccent
+                )
+                .clip(starShape)
+                .background(color = starContainerColor, shape = starShape)
+                .border(
+                    width = if (isStarFocused) 2.dp else 1.dp,
+                    color = starBorderColor,
+                    shape = starShape
+                )
+                .clickable(
+                    interactionSource = starInteractionSource,
+                    indication = null,
+                    role = Role.Button,
+                    onClick = onToggleFavorite
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = if (isFavorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                contentDescription = stringResource(
+                    if (isFavorite) R.string.favorite_remove else R.string.favorite_add
+                ),
+                tint = if (isFavorite || isStarFocused) NeonCyanAccent else NovaTextSecondary,
+                modifier = Modifier.size(26.dp)
+            )
+        }
+    }
+}
+
+@Preview(
+    name = "Search English",
+    widthDp = 960,
+    heightDp = 540,
+    locale = "en",
+    showBackground = true
+)
+@Composable
+private fun SearchScreenEnPreview() {
+    val sampleChannels = listOf(
+        Channel(name = "BBC World News", url = "http://example.com/1", group = "News"),
+        Channel(name = "BeIN Sports 1 HD", url = "http://example.com/2", group = "Sports"),
+        Channel(name = "Nova Cinema", url = "http://example.com/3", group = "Movies")
+    )
+    NovaIptvTheme {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            SearchScreenContent(
+                uiState = SearchUiState.Loaded(
+                    playlistId = "p1",
+                    playlistName = "Main IPTV",
+                    channels = sampleChannels
+                ),
+                query = "Sports",
+                results = listOf(sampleChannels[1]),
+                favoriteUrls = setOf("http://example.com/2"),
+                onQueryChange = {},
+                onBackClick = {},
+                onAddPlaylistClick = {},
+                onRetryClick = {},
+                onChannelClick = {},
+                onToggleFavorite = {}
+            )
+        }
+    }
+}
+
+@Preview(
+    name = "Search Persian",
+    widthDp = 960,
+    heightDp = 540,
+    locale = "fa",
+    showBackground = true
+)
+@Composable
+private fun SearchScreenFaPreview() {
+    val sampleChannels = listOf(
+        Channel(name = "ورزش ۳ اچ‌دی", url = "http://example.com/1", group = "ورزشی"),
+        Channel(name = "شبکه نسیم", url = "http://example.com/2", group = "سرگرمی")
+    )
+    NovaIptvTheme {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            SearchScreenContent(
+                uiState = SearchUiState.Loaded(
+                    playlistId = "p1",
+                    playlistName = "لیست اصلی",
+                    channels = sampleChannels
+                ),
+                query = "ورزش",
+                results = listOf(sampleChannels[0]),
+                favoriteUrls = setOf("http://example.com/1"),
+                onQueryChange = {},
+                onBackClick = {},
+                onAddPlaylistClick = {},
+                onRetryClick = {},
+                onChannelClick = {},
+                onToggleFavorite = {}
+            )
+        }
+    }
+}
