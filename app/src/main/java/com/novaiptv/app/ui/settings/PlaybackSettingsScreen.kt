@@ -66,6 +66,7 @@ fun PlaybackSettingsScreen() {
     var backend by remember { mutableStateOf(PlayerPrefs.getBackend(context)) }
     var buffer by remember { mutableStateOf(PlayerSettings.bufferProfile(context)) }
     var retries by remember { mutableStateOf(PlayerSettings.retryCount(context)) }
+    var previewMuted by remember { mutableStateOf(PlayerSettings.previewMuted(context)) }
 
     val backends = remember { PlayerBackend.values().toList() }
     val buffers = remember { BufferProfile.values().toList() }
@@ -151,6 +152,17 @@ fun PlaybackSettingsScreen() {
                 retries = next
                 PlayerSettings.setRetryCount(context, next)
                 ExoEngine.release()
+            },
+        )
+
+        // 4) Preview sound
+        OptionRow(
+            title = "صدای پیش‌نمایش  Preview sound",
+            subtitle = "پیش‌نمایش داخل لیست کانال‌ها بی‌صدا یا با صدا پخش شود",
+            value = if (previewMuted) "بی‌صدا" else "با صدا",
+            onChange = {
+                previewMuted = !previewMuted
+                PlayerSettings.setPreviewMuted(context, previewMuted)
             },
         )
 

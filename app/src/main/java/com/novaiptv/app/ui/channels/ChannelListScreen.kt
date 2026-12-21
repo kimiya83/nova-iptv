@@ -31,9 +31,11 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -79,10 +81,17 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -114,12 +123,15 @@ import com.novaiptv.app.localization.LocaleFormatter
 import com.novaiptv.app.player.ExoCallbacks
 import com.novaiptv.app.player.ExoEngine
 import com.novaiptv.app.player.PlayError
+import com.novaiptv.app.player.PlayerSettings
+import com.novaiptv.app.player.SpeedRating
 import com.novaiptv.app.ui.components.ChoiceOption
 import com.novaiptv.app.ui.components.NovaChoiceDialog
 import com.novaiptv.app.ui.components.NovaPillButton
 import com.novaiptv.app.ui.components.engineOptions
 import com.novaiptv.app.ui.components.longOkPress
 import com.novaiptv.app.ui.components.parseBackend
+import com.novaiptv.app.ui.components.speedColor
 import com.novaiptv.app.ui.theme.NovaError
 import com.novaiptv.app.ui.theme.NovaSuccess
 import com.novaiptv.app.ui.theme.NovaTextPrimary
@@ -259,7 +271,10 @@ fun ChannelListScreen(
     }
 
     val actionFocus = remember { FocusRequester() }
-    val firstGroupFocus = remember { FocusRequester() }
+    val selectedCategoryFocus = remember { FocusRequester() }
+    val categoryListState = rememberLazyListState()
+    val channelListState = rememberLazyListState()
+    var focusChannelsTick by remember { mutableIntStateOf(0) }
     val firstChannelFocus = remember { FocusRequester() }
     val sidebarLiveFocus = remember { FocusRequester() }
     var requestedContentFocusKey by remember { mutableStateOf<String?>(null) }
@@ -395,6 +410,18 @@ fun ChannelListScreen(
         }
     }
 
+    LaunchedEffect(selectedGroup) {
+        runCatching { channelListState.scrollToItem(0) }
+    }
+
+    // بعد از کلیک روی دسته، وقتی لیست کانال‌های همان دسته ساخته شد فوکوس می‌رود روی کانال اول
+    LaunchedEffect(focusChannelsTick) {
+        if (focusChannelsTick > 0) {
+            delay(80)
+            runCatching { firstChannelFocus.requestFocus() }
+        }
+    }
+
     LaunchedEffect(uiState) {
         when (val state = uiState) {
             ChannelListUiState.Loading -> Unit
@@ -445,7 +472,7 @@ fun ChannelListScreen(
                 FloatingSidebar(
                     isRtl = isRtl,
                     liveFocus = sidebarLiveFocus,
-                    contentTarget = if (filteredChannels.isNotEmpty()) firstChannelFocus else actionFocus,
+                    contentTarget = if (uiState is ChannelListUiState.Loaded) selectedCategoryFocus else actionFocus,
                     onSearchClick = onSearchClick,
                     onLiveClick = {
                         if (filteredChannels.isNotEmpty()) {
@@ -553,74 +580,54 @@ fun ChannelListScreen(
                     }
 
                     is ChannelListUiState.Loaded -> {
+                        val allLabel = stringResource(R.string.channels_group_all)
+                        val favLabel = stringResource(R.string.channels_group_favorites)
+                        val categoryEntries = remember(state.groups, hasFavoriteChip, allLabel, favLabel) {
+                            buildList {
+                                add(CategoryEntry(GROUP_ALL, allLabel))
+                                if (hasFavoriteChip) add(CategoryEntry(GROUP_FAVORITES, favLabel))
+                                state.groups.forEach { add(CategoryEntry(it, it)) }
+                            }
+                        }
+                        val selectedCategoryIndex = categoryEntries.indexOfFirst { it.key == selectedGroup }
+
+                        // کلید جهت «به سمت دسته‌ها» از لیست کانال‌ها: فوکوس برمی‌گردد به دستهٔ انتخاب‌شده
+                        val goToCategories: () -> Unit = {
+                            coroutineScope.launch {
+                                val idx = selectedCategoryIndex.coerceAtLeast(0)
+                                val visible = categoryListState.layoutInfo.visibleItemsInfo.any { it.index == idx }
+                                if (!visible) {
+                                    categoryListState.scrollToItem(idx)
+                                    delay(80)
+                                }
+                                runCatching { selectedCategoryFocus.requestFocus() }
+                            }
+                        }
+
+                        CategoryColumn(
+                            entries = categoryEntries,
+                            selectedKey = selectedGroup,
+                            listState = categoryListState,
+                            selectedFocus = selectedCategoryFocus,
+                            startTarget = sidebarLiveFocus,
+                            endTarget = firstChannelFocus,
+                            hasChannels = filteredChannels.isNotEmpty(),
+                            onSelect = { key ->
+                                selectedGroup = key
+                                focusedChannelIndex = 0
+                                focusChannelsTick++
+                            },
+                            onLongPress = { key -> groupMenu = key },
+                            modifier = Modifier
+                                .width(190.dp)
+                                .fillMaxHeight()
+                        )
+
                         Column(
                             modifier = Modifier
                                 .weight(0.56f)
                                 .fillMaxHeight()
                         ) {
-                            LazyRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                contentPadding = PaddingValues(vertical = 4.dp)
-                            ) {
-                                item(key = "group_all") {
-                                    CategoryPillChip(
-                                        text = stringResource(R.string.channels_group_all),
-                                        selected = selectedGroup == GROUP_ALL,
-                                        onClick = {
-                                            selectedGroup = GROUP_ALL
-                                            focusedChannelIndex = 0
-                                        },
-                                        modifier = Modifier
-                                            .focusRequester(firstGroupFocus)
-                                            .focusProperties {
-                                                if (isRtl) right = sidebarLiveFocus else left = sidebarLiveFocus
-                                                if (filteredChannels.isNotEmpty()) {
-                                                    down = firstChannelFocus
-                                                }
-                                            }
-                                    )
-                                }
-                                if (hasFavoriteChip) {
-                                    item(key = "group_favorites") {
-                                        CategoryPillChip(
-                                            text = stringResource(R.string.channels_group_favorites),
-                                            selected = selectedGroup == GROUP_FAVORITES,
-                                            onClick = {
-                                                selectedGroup = GROUP_FAVORITES
-                                                focusedChannelIndex = 0
-                                            },
-                                            modifier = Modifier.focusProperties {
-                                                if (filteredChannels.isNotEmpty()) {
-                                                    down = firstChannelFocus
-                                                }
-                                            }
-                                        )
-                                    }
-                                }
-                                items(
-                                    items = state.groups,
-                                    key = { "group_$it" }
-                                ) { group ->
-                                    CategoryPillChip(
-                                        text = group,
-                                        selected = selectedGroup == group,
-                                        onClick = {
-                                            selectedGroup = group
-                                            focusedChannelIndex = 0
-                                        },
-                                        onLongClick = { groupMenu = group },
-                                        modifier = Modifier.focusProperties {
-                                            if (filteredChannels.isNotEmpty()) {
-                                                down = firstChannelFocus
-                                            }
-                                        }
-                                    )
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(10.dp))
-
                             if (filteredChannels.isEmpty()) {
                                 Box(
                                     modifier = Modifier.fillMaxSize(),
@@ -634,8 +641,9 @@ fun ChannelListScreen(
                                 }
                             } else {
                                 LazyColumn(
+                                    state = channelListState,
                                     modifier = Modifier.fillMaxSize(),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
                                     contentPadding = PaddingValues(vertical = 4.dp, horizontal = 4.dp)
                                 ) {
                                     itemsIndexed(
@@ -645,16 +653,9 @@ fun ChannelListScreen(
                                         val isFav = channel.url in activeFavoriteUrls
                                         val isSelected = index == focusedChannelIndex
                                         val rowModifier = if (index == 0) {
-                                            Modifier
-                                                .focusRequester(firstChannelFocus)
-                                                .focusProperties {
-                                                    up = firstGroupFocus
-                                                    if (isRtl) right = sidebarLiveFocus else left = sidebarLiveFocus
-                                                }
+                                            Modifier.focusRequester(firstChannelFocus)
                                         } else {
-                                            Modifier.focusProperties {
-                                                if (isRtl) right = sidebarLiveFocus else left = sidebarLiveFocus
-                                            }
+                                            Modifier
                                         }
 
                                         NeonChannelRow(
@@ -677,6 +678,8 @@ fun ChannelListScreen(
                                                     ).show()
                                                 }
                                             },
+                                            isRtl = isRtl,
+                                            onLeadingKey = goToCategories,
                                             modifier = rowModifier
                                         )
                                     }
@@ -806,64 +809,132 @@ private fun SidebarIconItem(
     }
 }
 
+private data class CategoryEntry(val key: String, val label: String)
+
+private val RowShape = RoundedCornerShape(10.dp)
+private val RowHighlightBrush = Brush.horizontalGradient(
+    listOf(Color(0x5500D8F0), Color(0x3300A8CC))
+)
+
+/**
+ * ظاهر یک‌دست برای ردیف دسته‌ها و کانال‌ها، بدون کاشی.
+ * فقط ردیف فوکوس‌شده کادر و درخشش دارد؛ ردیف «جاری» (دستهٔ انتخاب‌شده یا کانال پیش‌نمایش)
+ * فقط یک نوار باریک در ابتدای ردیف می‌گیرد، که در راست‌به‌چپ سمت راست می‌شود.
+ */
+private fun Modifier.flatListRow(highlighted: Boolean, current: Boolean = false): Modifier =
+    this
+        .drawBehind {
+            if (highlighted) {
+                val cr = CornerRadius(10.dp.toPx(), 10.dp.toPx())
+                floatArrayOf(0.22f, 0.14f, 0.07f).forEachIndexed { idx, a ->
+                    drawRoundRect(
+                        color = NeonCyan.copy(alpha = a),
+                        cornerRadius = cr,
+                        style = Stroke(width = ((idx + 1) * 5).dp.toPx())
+                    )
+                }
+            } else {
+                drawLine(
+                    color = Color(0x14FFFFFF),
+                    start = Offset(16.dp.toPx(), size.height),
+                    end = Offset(size.width - 16.dp.toPx(), size.height),
+                    strokeWidth = 1.dp.toPx()
+                )
+                if (current) {
+                    val barW = 4.dp.toPx()
+                    val barH = 24.dp.toPx()
+                    val x = if (layoutDirection == LayoutDirection.Rtl) size.width - barW else 0f
+                    drawRoundRect(
+                        color = NeonCyan,
+                        topLeft = Offset(x, (size.height - barH) / 2f),
+                        size = Size(barW, barH),
+                        cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+                    )
+                }
+            }
+        }
+        .clip(RowShape)
+        .then(
+            if (highlighted) {
+                Modifier
+                    .background(RowHighlightBrush, RowShape)
+                    .border(2.dp, NeonCyan, RowShape)
+            } else {
+                Modifier
+            }
+        )
+
+/** ستون دسته‌ها: در ابتدای صفحه (چپ در انگلیسی، راست در فارسی). */
 @Composable
-private fun CategoryPillChip(
+private fun CategoryColumn(
+    entries: List<CategoryEntry>,
+    selectedKey: String,
+    listState: LazyListState,
+    selectedFocus: FocusRequester,
+    startTarget: FocusRequester,
+    endTarget: FocusRequester,
+    hasChannels: Boolean,
+    onSelect: (String) -> Unit,
+    onLongPress: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    LazyColumn(
+        state = listState,
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        contentPadding = PaddingValues(vertical = 4.dp, horizontal = 4.dp)
+    ) {
+        items(items = entries, key = { "cat_${it.key}" }) { entry ->
+            val selected = entry.key == selectedKey
+            val isSpecial = entry.key == GROUP_ALL || entry.key == GROUP_FAVORITES
+            CategoryRow(
+                text = entry.label,
+                selected = selected,
+                onClick = { onSelect(entry.key) },
+                onLongClick = if (isSpecial) null else ({ onLongPress(entry.key) }),
+                modifier = (if (selected) Modifier.focusRequester(selectedFocus) else Modifier)
+                    .focusProperties {
+                        start = startTarget
+                        if (hasChannels) end = endTarget
+                    }
+            )
+        }
+    }
+}
+
+@Composable
+private fun CategoryRow(
     text: String,
     selected: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    onLongClick: (() -> Unit)? = null
+    onLongClick: (() -> Unit)?,
+    modifier: Modifier = Modifier
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isFocused by interactionSource.collectIsFocusedAsState()
-    val shape = RoundedCornerShape(50)
-
-    val scale by animateFloatAsState(if (isFocused) 1.06f else 1f, label = "cat_scale")
-    val bgColor by animateColorAsState(
-        targetValue = when {
-            selected -> NeonCyan
-            isFocused -> Color(0xFF0E3554)
-            else -> Color(0xCC06172B)
-        },
-        label = "cat_bg"
-    )
-    val borderColor by animateColorAsState(
-        targetValue = when {
-            selected || isFocused -> NeonCyan
-            else -> Color(0xFF154E75)
-        },
-        label = "cat_border"
-    )
+    val interaction = remember { MutableInteractionSource() }
+    val isFocused by interaction.collectIsFocusedAsState()
 
     Box(
         modifier = modifier
-            .scale(scale)
-            .shadow(
-                elevation = if (selected || isFocused) 14.dp else 0.dp,
-                shape = shape,
-                ambientColor = NeonCyan,
-                spotColor = NeonCyan
-            )
-            .clip(shape)
-            .background(bgColor, shape)
-            .border(if (isFocused) 2.dp else 1.2.dp, borderColor, shape)
+            .fillMaxWidth()
+            .flatListRow(highlighted = isFocused, current = selected)
             .longOkPress(enabled = onLongClick != null) { onLongClick?.invoke() }
             .clickable(
-                interactionSource = interactionSource,
+                interactionSource = interaction,
                 indication = null,
                 role = Role.Tab,
                 onClick = onClick
             )
-            .padding(horizontal = 22.dp, vertical = 9.dp),
-        contentAlignment = Alignment.Center
+            .padding(horizontal = 18.dp, vertical = 12.dp),
+        contentAlignment = Alignment.CenterStart
     ) {
         Text(
             text = text,
             style = MaterialTheme.typography.titleSmall.copy(
                 fontSize = 15.sp,
-                fontWeight = if (selected || isFocused) FontWeight.Bold else FontWeight.Medium
+                fontWeight = if (selected || isFocused) FontWeight.Bold else FontWeight.Medium,
+                textDirection = TextDirection.Content
             ),
-            color = if (selected) Color(0xFF03101D) else Color.White,
+            color = if (selected && !isFocused) NeonCyan else Color.White,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -879,13 +950,15 @@ private fun NeonChannelRow(
     onFocus: () -> Unit,
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit,
+    isRtl: Boolean,
+    onLeadingKey: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val rowInteraction = remember { MutableInteractionSource() }
     val isRowFocused by rowInteraction.collectIsFocusedAsState()
     val highlighted = isRowFocused || isSelected
 
-    val shape = RoundedCornerShape(16.dp)
+    val leadingKey = if (isRtl) Key.DirectionRight else Key.DirectionLeft
     val scale by animateFloatAsState(if (isRowFocused) 1.015f else 1f, label = "row_scale")
     val qualityTag = remember(channel.name) { detectQualityBadge(channel.name) }
     val regionTag = remember(channel.group) { shortRegionOrGroup(channel.group) }
@@ -894,37 +967,15 @@ private fun NeonChannelRow(
         modifier = modifier
             .fillMaxWidth()
             .scale(scale)
-            .drawBehind {
-                if (highlighted) {
-                    val cr = CornerRadius(16.dp.toPx(), 16.dp.toPx())
-                    val alphas = floatArrayOf(0.22f, 0.14f, 0.07f)
-                    alphas.forEachIndexed { idx, a ->
-                        drawRoundRect(
-                            color = NeonCyan.copy(alpha = a),
-                            cornerRadius = cr,
-                            style = Stroke(width = ((idx + 1) * 5).dp.toPx())
-                        )
-                    }
+            .flatListRow(highlighted = isRowFocused, current = isSelected)
+            .onKeyEvent { e ->
+                if (isRowFocused && e.type == KeyEventType.KeyDown && e.key == leadingKey) {
+                    onLeadingKey()
+                    true
+                } else {
+                    false
                 }
             }
-            .clip(shape)
-            .background(
-                if (highlighted) {
-                    Brush.horizontalGradient(
-                        listOf(Color(0x5500D8F0), Color(0x3300A8CC))
-                    )
-                } else {
-                    Brush.horizontalGradient(
-                        listOf(Color(0x55071729), Color(0x33061322))
-                    )
-                },
-                shape
-            )
-            .border(
-                width = if (highlighted) 2.dp else 1.dp,
-                color = if (highlighted) NeonCyan else Color(0x22FFFFFF),
-                shape = shape
-            )
             .onFocusChanged { if (it.isFocused) onFocus() }
             .longOkPress { onToggleFavorite() }
             .clickable(
@@ -1063,6 +1114,7 @@ private fun RightPreviewAndEpgPane(
     val context = LocalContext.current
     val previewShape = RoundedCornerShape(18.dp)
     val surface = remember { SurfaceView(context).apply { keepScreenOn = true } }
+    val previewMuted = remember { PlayerSettings.previewMuted(context) }
 
     var isBuffering by remember { mutableStateOf(false) }
     var isPlaying by remember { mutableStateOf(false) }
@@ -1094,6 +1146,7 @@ private fun RightPreviewAndEpgPane(
             ExoEngine.setCallbacks(context, null)
             ExoEngine.clearSurface(surface)
             ExoEngine.stop()
+            ExoEngine.setVolume(1f)
         }
     }
 
@@ -1107,6 +1160,7 @@ private fun RightPreviewAndEpgPane(
         }
         isBuffering = true
         delay(450L)
+        ExoEngine.setVolume(if (previewMuted) 0f else 1f)
         val started = ExoEngine.play(context, url)
         if (!started) {
             isBuffering = false
@@ -1257,10 +1311,16 @@ private fun EpgInfoCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                val speedLevel = if (bitrateMbps > 0.05f) {
+                    SpeedRating.level(bitrateMbps, channel?.name.orEmpty())
+                } else {
+                    null
+                }
+                val speedTint = speedLevel?.let { speedColor(it) } ?: NeonCyan
                 Icon(
                     imageVector = Icons.Outlined.Speed,
                     contentDescription = null,
-                    tint = NeonCyan,
+                    tint = speedTint,
                     modifier = Modifier.size(20.dp)
                 )
                 val speedText = if (bitrateMbps > 0.05f) {
@@ -1271,7 +1331,7 @@ private fun EpgInfoCard(
                 }
                 Text(
                     text = speedText,
-                    color = Color.White,
+                    color = if (speedLevel != null) speedTint else Color.White,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold
                 )

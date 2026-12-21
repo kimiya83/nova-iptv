@@ -120,10 +120,12 @@ import com.novaiptv.app.player.PlaySource
 import com.novaiptv.app.player.PlayerBackend
 import com.novaiptv.app.player.PlayerDiagnostics
 import com.novaiptv.app.player.PlayerPrefs
+import com.novaiptv.app.player.SpeedRating
 import com.novaiptv.app.player.VlcEngine
 import com.novaiptv.app.ui.components.ChoiceOption
 import com.novaiptv.app.ui.components.NovaChoiceDialog
 import com.novaiptv.app.ui.components.engineLabel
+import com.novaiptv.app.ui.components.speedColor
 import com.novaiptv.app.ui.theme.NovaTextSecondary
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -451,6 +453,7 @@ fun PlayerScreen(
             isPlayingActive = false
             val started = if (backend == PlayerBackend.EXO) {
                 VlcEngine.stop()
+                ExoEngine.setVolume(1f)
                 ExoEngine.play(context, url)
             } else {
                 ExoEngine.stop()
@@ -1107,10 +1110,16 @@ private fun PlayerHudOverlay(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
+                            val speedLevel = if (bitrateMbps > 0.05f) {
+                                SpeedRating.level(bitrateMbps, channel.title)
+                            } else {
+                                null
+                            }
+                            val speedTint = speedLevel?.let { speedColor(it) } ?: HudNeonCyan
                             Icon(
                                 imageVector = Icons.Outlined.Speed,
                                 contentDescription = null,
-                                tint = HudNeonCyan,
+                                tint = speedTint,
                                 modifier = Modifier.size(16.dp)
                             )
                             val speedText = if (bitrateMbps > 0.05f) {
@@ -1121,7 +1130,7 @@ private fun PlayerHudOverlay(
                             }
                             Text(
                                 text = speedText,
-                                color = Color.White,
+                                color = if (speedLevel != null) speedTint else Color.White,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
