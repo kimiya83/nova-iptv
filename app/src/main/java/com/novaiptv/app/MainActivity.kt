@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.novaiptv.app.data.Channel
+import com.novaiptv.app.data.ChannelEditsStore
 import com.novaiptv.app.data.ChannelRepository
 import com.novaiptv.app.data.epg.EpgFormat
 import com.novaiptv.app.data.epg.EpgRepository
@@ -508,10 +509,17 @@ class MainActivity : AppCompatActivity() {
                                 val queue = playerQueue
                                 val playerChannels = remember(queue, selectedChannelUrl) {
                                     if (queue.isNotEmpty()) {
+                                        val editsStore = ChannelEditsStore.of(applicationContext)
                                         buildPlayerChannels(
                                             items = queue,
                                             title = { it.channel.name },
-                                            url = { it.channel.url }
+                                            url = { it.channel.url },
+                                            engine = { item ->
+                                                val edits = editsStore.editsFor(item.playlistId)
+                                                val name = edits.engineByUrl[item.channel.url]
+                                                    ?: edits.engineByGroup[item.channel.group]
+                                                PlayerBackend.values().firstOrNull { it.name == name }
+                                            }
                                         )
                                     } else {
                                         // بعد از بازسازی اکتیویتی صف از بین می‌رود؛ فقط همان کانال
