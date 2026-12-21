@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Nova IPTV</string>
+
+    <!-- LocaleFormatter -->
+    <string name="account_status_expired">Expired</string>
+    <plurals name="days_left">
+        <item quantity="one">%1$s day left</item>
+        <item quantity="other">%1$s days left</item>
+    </plurals>
+
+    <!-- Component preview -->
+    <string name="preview_title">Nova UI components preview</string>
+    <string name="preview_subtitle">Use the remote or touch to test focus and click states</string>
+    <string name="preview_last_action">Selected: %1$s</string>
+    <string name="preview_none_selected">Nothing selected yet</string>
+
+    <!-- Home buttons and tiles -->
+    <string name="action_add_playlist">Add playlist</string>
+    <string name="tile_live_stream">Live</string>
+    <string name="tile_sports">Sports</string>
+    <string name="tile_movies_series">Movies &amp; Series</string>
+    <string name="tile_tv_guide">TV Guide</string>
+
+    <!-- Navigation bar -->
+    <string name="nav_search">Search</string>
+    <string name="nav_live">Archive</string>
+    <string name="nav_list">Playlists</string>
+    <string name="nav_live_tv">Live TV</string>
+    <string name="nav_tv_guide">Guide</string>
+    <string name="nav_history">History</string>
+    <string name="nav_settings">Settings</string>
+    <string name="nav_power">Exit</string>
+
+    <!-- Status -->
+    <string name="status_connected">Connected</string>
+    <string name="status_disconnected">Disconnected</string>
+
+    <!-- Home -->
+    <string name="home_expiration">Expires: %1$s</string>
+    <string name="home_ip">IP: %1$s</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_back">Back</string>
+    <string name="settings_language_label">Language</string>
+    <string name="settings_language_dialog_title">Select language</string>
+    <string name="language_name_english">English</string>
+    <string name="language_name_persian">فارسی</string>
+    <string name="language_selected">Selected</string>
+
+    <!-- Add playlist -->
+    <string name="add_playlist_title">Add playlist</string>
+    <string name="add_playlist_mode_m3u">M3U link</string>
+    <string name="add_playlist_mode_xtream">Xtream Codes</string>
+    <string name="field_playlist_name">Playlist name</string>
+    <string name="field_m3u_url">M3U URL</string>
+    <string name="field_server_url">Server URL</string>
+    <string name="field_username">Username</string>
+    <string name="field_password">Password</string>
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="password_show">Show password</string>
+    <string name="password_hide">Hide password</string>
+    <string name="error_field_required">This field is required</string>
+    <string name="error_url_invalid">The URL must start with http:// or https://</string>
+    <string name="add_playlist_saved">Playlist saved</string>
+    <string name="error_save_playlist">Couldn\'t save the playlist</string>
+
+    <!-- Playlists -->
+    <string name="playlists_title">Playlists</string>
+    <string name="playlists_empty">No playlists yet. Add your first playlist.</string>
+    <string name="playlist_active_badge">Active</string>
+    <string name="playlist_type_m3u">M3U</string>
+    <string name="playlist_type_xtream">Xtream</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_delete">Delete</string>
+    <string name="playlist_edit_title">Edit playlist</string>
+    <string name="playlist_delete_title">Delete playlist</string>
+    <string name="playlist_delete_message">Delete \"%1$s\"? This can\'t be undone.</string>
+    <string name="playlist_updated">Playlist updated</string>
+    <string name="playlist_deleted">Playlist deleted</string>
+    <string name="playlist_set_active">\"%1$s\" is now active</string>
+
+    <!-- Channels -->
+    <string name="channels_loading">Loading...</string>
+    <string name="channels_empty_no_playlist">Add a playlist first</string>
+    <string name="channels_empty_list">No channels found</string>
+    <string name="channels_group_all">All</string>
+    <string name="channels_group_favorites">Favorites</string>
+    <string name="channels_count">%1$s channels</string>
+    <string name="action_retry">Retry</string>
+    <string name="error_no_internet_dns">No internet connection, or the server address couldn\'t be found</string>
+    <string name="error_timeout">The connection timed out. Please try again</string>
+    <string name="error_http_code">Server error (HTTP %1$d)</string>
+    <string name="error_invalid_playlist_format">Invalid playlist format</string>
+
+    <!-- Favorites -->
+    <string name="favorite_add">Add to favorites</string>
+    <string name="favorite_remove">Remove from favorites</string>
+    <string name="favorite_added">Added to favorites</string>
+    <string name="favorite_removed">Removed from favorites</string>
+
+    <!-- Search -->
+    <string name="search_title">Search</string>
+    <string name="search_hint">Search channels</string>
+    <string name="search_prompt">Type a channel name to search</string>
+    <string name="search_no_results">No results</string>
+    <string name="search_results_count">%1$s results</string>
+
+    <!-- History -->
+    <string name="history_title">History</string>
+    <string name="history_empty">No channels watched yet</string>
+    <string name="history_clear">Clear history</string>
+    <string name="history_clear_title">Clear history</string>
+    <string name="history_clear_message">Delete all watched channels from history?</string>
+    <string name="history_cleared">History cleared</string>
+
+    <!-- Player -->
+    <string name="player_error_unplayable">This channel couldn\'t be played. The address or format may be unsupported.</string>
+
+    <!-- Continue / player engine -->
+    <string name="home_continue">Continue: %1$s</string>
+    <string name="settings_player_engine">Player engine</string>
+    <string name="settings_player_engine_dialog_title">Select player engine</string>
+
+    <!-- Movies & Series -->
+    <string name="vod_tab_movies">Movies</string>
+    <string name="vod_tab_series">Series</string>
+    <string name="vod_empty">Nothing here yet</string>
+    <string name="vod_only_xtream">Movies and series are only available for Xtream Codes playlists</string>
+    <string name="vod_no_playlist">Add an Xtream Codes playlist first</string>
+    <string name="action_play">Play</string>
+    <string name="vod_resume_from">Resume from %1$s</string>
+    <string name="vod_play_from_start">Play from start</string>
+    <string name="vod_season">Season %1$s</string>
+    <string name="vod_episode_label">Season %1$s · Episode %2$s · %3$s</string>
+    <string name="vod_error_unplayable">This video couldn\'t be played. The address or format may be unsupported.</string>
+
+    <!-- TV Guide / EPG -->
+    <string name="guide_loading">Loading guide…</string>
+    <string name="guide_refresh">Refresh</string>
+    <string name="guide_empty">No guide data matches the channels in this playlist</string>
+    <string name="guide_now">NOW</string>
+    <string name="guide_next">NEXT</string>
+    <string name="guide_no_program">No program information</string>
+    <string name="field_epg_url">Guide URL (XMLTV, optional)</string>
+    <string name="epg_no_data">No guide data was found for this playlist</string>
+    <string name="epg_invalid_format">The guide file couldn\'t be read</string>
+
+    <!-- Sports -->
+    <string name="sports_tab_channels">Channels</string>
+    <string name="sports_tab_schedule">On air &amp; upcoming</string>
+    <string name="sports_empty_channels">No sports channels found in this playlist</string>
+    <string name="sports_empty_schedule">No sports programs found in the guide</string>
+</resources>
