@@ -567,7 +567,10 @@ fun ChannelListScreen(
                                     CategoryPillChip(
                                         text = stringResource(R.string.channels_group_all),
                                         selected = selectedGroup == GROUP_ALL,
-                                        onClick = { selectedGroup = GROUP_ALL },
+                                        onClick = {
+                                            selectedGroup = GROUP_ALL
+                                            focusedChannelIndex = 0
+                                        },
                                         modifier = Modifier
                                             .focusRequester(firstGroupFocus)
                                             .focusProperties {
@@ -583,7 +586,10 @@ fun ChannelListScreen(
                                         CategoryPillChip(
                                             text = stringResource(R.string.channels_group_favorites),
                                             selected = selectedGroup == GROUP_FAVORITES,
-                                            onClick = { selectedGroup = GROUP_FAVORITES },
+                                            onClick = {
+                                                selectedGroup = GROUP_FAVORITES
+                                                focusedChannelIndex = 0
+                                            },
                                             modifier = Modifier.focusProperties {
                                                 if (filteredChannels.isNotEmpty()) {
                                                     down = firstChannelFocus
@@ -599,7 +605,10 @@ fun ChannelListScreen(
                                     CategoryPillChip(
                                         text = group,
                                         selected = selectedGroup == group,
-                                        onClick = { selectedGroup = group },
+                                        onClick = {
+                                            selectedGroup = group
+                                            focusedChannelIndex = 0
+                                        },
                                         onLongClick = { groupMenu = group },
                                         modifier = Modifier.focusProperties {
                                             if (filteredChannels.isNotEmpty()) {
