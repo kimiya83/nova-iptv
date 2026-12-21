@@ -60,6 +60,7 @@ import com.novaiptv.app.ui.search.SearchScreen
 import com.novaiptv.app.ui.settings.ChannelManagementScreen
 import com.novaiptv.app.ui.settings.SettingsHost
 import com.novaiptv.app.ui.settings.SettingsScreen
+import com.novaiptv.app.ui.sports.SportsScreen
 import com.novaiptv.app.ui.theme.NovaIptvTheme
 import com.novaiptv.app.ui.vod.VodNavState
 import com.novaiptv.app.ui.vod.VodScreen
@@ -77,7 +78,8 @@ private enum class Screen {
     PLAYER,
     VOD,
     VOD_PLAYER,
-    GUIDE
+    GUIDE,
+    SPORTS
 }
 
 /** یک کانال در صف پخش، همراه با لیستی که از آن آمده (برای تاریخچه). */
@@ -158,6 +160,7 @@ class MainActivity : AppCompatActivity() {
                     Screen.HISTORY,
                     Screen.VOD,
                     Screen.GUIDE,
+                    Screen.SPORTS,
                     Screen.SETTINGS,
                     Screen.HOME -> Screen.HOME
                 }
@@ -232,6 +235,17 @@ class MainActivity : AppCompatActivity() {
                                         ).show()
                                     } else {
                                         currentScreen = Screen.GUIDE
+                                    }
+                                },
+                                onSportClick = {
+                                    if (playlistRepository.playlists.value.isEmpty()) {
+                                        Toast.makeText(
+                                            applicationContext,
+                                            getString(R.string.channels_empty_no_playlist),
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    } else {
+                                        currentScreen = Screen.SPORTS
                                     }
                                 },
                                 onSearchClick = { currentScreen = Screen.SEARCH },
@@ -461,6 +475,27 @@ class MainActivity : AppCompatActivity() {
                                     onChannelClick = { channels, index ->
                                         playQueue(
                                             Screen.GUIDE,
+                                            channels.map { QueueItem(active.id, it) },
+                                            index
+                                        )
+                                    }
+                                )
+                            } else {
+                                currentScreen = Screen.HOME
+                            }
+                        }
+                        Screen.SPORTS -> {
+                            val active = playlists.firstOrNull { it.id == activePlaylistId }
+                                ?: playlists.firstOrNull()
+                            if (active != null) {
+                                SportsScreen(
+                                    playlist = active,
+                                    channelRepository = channelRepository,
+                                    epgRepository = epgRepository,
+                                    onBackClick = { currentScreen = Screen.HOME },
+                                    onChannelClick = { channels, index ->
+                                        playQueue(
+                                            Screen.SPORTS,
                                             channels.map { QueueItem(active.id, it) },
                                             index
                                         )
