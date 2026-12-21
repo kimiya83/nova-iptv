@@ -1,0 +1,264 @@
+package com.novaiptv.app.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.novaiptv.app.player.PlayerBackend
+import kotlinx.coroutines.launch
+
+private val DialogBg = Color(0xFF0A1625)
+private val RowNormal = Color(0xFF0E2236)
+private val RowBorder = Color(0xFF1E3A55)
+private val TextSoft = Color(0xFFB0C4D8)
+
+private const val CHOICE_PAGE_JUMP = 8
+
+/** مدت نگه‌داشتن OK برای باز شدن منو (میلی‌ثانیه). برای تغییر زمان فقط همین عدد را عوض کنید. */
+const val LONG_PRESS_MS = 1500L
+
+// ───────────────────────── Long press ─────────────────────────
+
+/**
+ * با نگه‌داشتن OK (یا Enter) به مدت [thresholdMs] (و همچنین با فشردن یک‌باره‌ی دکمه Menu ریموت)
+ * [onLongPress] را صدا می‌زند. بعد از نگه‌داشتن، رها کردن دکمه کلیک معمولی را اجرا نمی‌کند.
+ * باید قبل از clickable در زنجیره‌ی modifier بیاید.
+ */
+@Composable
+fun Modifier.longOkPress(
+    enabled: Boolean = true,
+    thresholdMs: Long = LONG_PRESS_MS,
+    onLongPress: () -> Unit,
+): Modifier {
+    var fired by remember { mutableStateOf(false) }
+    val latest by rememberUpdatedState(onLongPress)
+    if (!enabled) return this
+
+    return this.onPreviewKeyEvent { event ->
+        if (event.key == Key.Menu) {
+            if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
+                latest()
+                true
+            } else {
+                false
+            }
+        } else {
+            val isOk = event.key == Key.DirectionCenter ||
+                event.key == Key.Enter ||
+                event.key == Key.NumPadEnter
+            if (!isOk) {
+                false
+            } else when (event.type) {
+                KeyEventType.KeyDown -> {
+                    val native = event.nativeKeyEvent
+                    if (!fired && native.repeatCount > 0 &&
+                        native.eventTime - native.downTime >= thresholdMs
+                    ) {
+                        fired = true
+                        latest()
+                        true
+                    } else {
+                        fired
+                    }
+                }
+                KeyEventType.KeyUp -> {
+                    if (fired) {
+                        fired = false
+                        true
+                    } else {
+                        false
+                    }
+                }
+                else -> false
+            }
+        }
+    }
+}
+
+// ───────────────────────── Engine helpers ─────────────────────────
+
+fun parseBackend(name: String?): PlayerBackend? =
+    if (name == null) null else PlayerBackend.values().firstOrNull { it.name == name }
+
+fun engineLabel(backend: PlayerBackend): String = when (backend) {
+    PlayerBackend.EXO -> "ExoPlayer"
+    PlayerBackend.VLC_HW -> "VLC سخت‌افزاری"
+    PlayerBackend.VLC_HW_TEXTURE -> "VLC سخت‌افزاری + Texture"
+    PlayerBackend.VLC_SW -> "VLC نرم‌افزاری"
+}
+
+fun engineShortLabel(backend: PlayerBackend): String = when (backend) {
+    PlayerBackend.EXO -> "Exo"
+    PlayerBackend.VLC_HW -> "VLC HW"
+    PlayerBackend.VLC_HW_TEXTURE -> "VLC HW+T"
+    PlayerBackend.VLC_SW -> "VLC SW"
+}
+
+/** گزینه‌های انتخاب موتور پخش؛ null یعنی «پیش‌فرض» (برگشت به تنظیم کلی). */
+fun engineOptions(current: PlayerBackend?, onPick: (PlayerBackend?) -> Unit): List<ChoiceOption> {
+    val list = ArrayList<ChoiceOption>()
+    val defaultLabel = (if (current == null) "✓ " else "") + "پیش‌فرض (تنظیم کلی پخش)"
+    list.add(ChoiceOption(defaultLabel) { onPick(null) })
+    for (backend in PlayerBackend.values()) {
+        val label = (if (backend == current) "✓ " else "") + engineLabel(backend)
+        list.add(ChoiceOption(label) { onPick(backend) })
+    }
+    return list
+}
+
+// ───────────────────────── Dialog ─────────────────────────
+
+class ChoiceOption(
+    val label: String,
+    val onSelect: () -> Unit,
+)
+
+/** پنجره‌ی انتخاب با فوکوس ریموت؛ دکمه چپ/راست چند ردیف می‌پرد و Back آن را می‌بندد. */
+@Composable
+fun NovaChoiceDialog(
+    title: String,
+    options: List<ChoiceOption>,
+    onDismiss: () -> Unit,
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Column(
+            modifier = Modifier
+                .width(560.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(DialogBg)
+                .border(1.dp, RowBorder, RoundedCornerShape(20.dp))
+                .padding(20.dp),
+        ) {
+            Text(title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Spacer(Modifier.height(12.dp))
+            if (options.isEmpty()) {
+                Text("گزینه‌ای وجود ندارد.", color = TextSoft, fontSize = 16.sp)
+            } else {
+                ChoiceList(options = options, onDismiss = onDismiss)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChoiceList(
+    options: List<ChoiceOption>,
+    onDismiss: () -> Unit,
+) {
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    var focusedIndex by remember { mutableIntStateOf(0) }
+    var pendingFocus by remember { mutableStateOf<Int?>(0) }
+
+    val jump: (Int) -> Unit = { delta ->
+        if (options.isNotEmpty()) {
+            val target = (focusedIndex + delta).coerceIn(0, options.lastIndex)
+            if (target != focusedIndex) {
+                pendingFocus = target
+                scope.launch { listState.scrollToItem(target) }
+            }
+        }
+    }
+
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.heightIn(max = 380.dp),
+        contentPadding = PaddingValues(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        itemsIndexed(options) { index, option ->
+            val requester = remember { FocusRequester() }
+            val interactionSource = remember { MutableInteractionSource() }
+            LaunchedEffect(pendingFocus) {
+                if (pendingFocus == index) {
+                    runCatching { requester.requestFocus() }
+                    pendingFocus = null
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(requester)
+                    .onFocusChanged { if (it.isFocused) focusedIndex = index }
+                    .onKeyEvent { event ->
+                        if (event.type != KeyEventType.KeyDown) {
+                            false
+                        } else when (event.key) {
+                            Key.DirectionLeft -> {
+                                jump(CHOICE_PAGE_JUMP)
+                                true
+                            }
+                            Key.DirectionRight -> {
+                                jump(-CHOICE_PAGE_JUMP)
+                                true
+                            }
+                            else -> false
+                        }
+                    }
+                    .novaFocusSurface(
+                        interactionSource = interactionSource,
+                        shape = RoundedCornerShape(12.dp),
+                        unfocusedContainerColor = RowNormal,
+                        unfocusedBorderColor = RowBorder,
+                        onClick = {
+                            option.onSelect()
+                            onDismiss()
+                        },
+                    )
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            ) {
+                Text(
+                    text = option.label,
+                    color = Color.White,
+                    fontSize = 18.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
