@@ -69,12 +69,18 @@ import androidx.compose.ui.unit.dp
 import com.novaiptv.app.R
 import com.novaiptv.app.data.Channel
 import com.novaiptv.app.data.ChannelErrorType
+import com.novaiptv.app.data.ChannelEditsStore
 import com.novaiptv.app.data.ChannelRepository
 import com.novaiptv.app.data.playlist.Playlist
 import com.novaiptv.app.data.playlist.PlaylistRepository
 import com.novaiptv.app.data.user.UserDataRepository
 import com.novaiptv.app.localization.LocaleFormatter
+import com.novaiptv.app.ui.components.ChoiceOption
+import com.novaiptv.app.ui.components.NovaChoiceDialog
 import com.novaiptv.app.ui.components.NovaPillButton
+import com.novaiptv.app.ui.components.engineOptions
+import com.novaiptv.app.ui.components.longOkPress
+import com.novaiptv.app.ui.components.parseBackend
 import com.novaiptv.app.ui.theme.NovaBackground
 import com.novaiptv.app.ui.theme.NovaBackgroundElevated
 import com.novaiptv.app.ui.theme.NovaError
@@ -159,12 +165,67 @@ fun ChannelListScreen(
     var reloadTrigger by remember { mutableIntStateOf(0) }
     var forceRefresh by remember { mutableStateOf(false) }
     var selectedGroup by rememberSaveable { mutableStateOf(GROUP_ALL) }
+    var groupMenu by remember { mutableStateOf<String?>(null) }
+    var engineMenuGroup by remember { mutableStateOf<String?>(null) }
 
     val backFocus = remember { FocusRequester() }
     val actionFocus = remember { FocusRequester() }
     val allGroupFocus = remember { FocusRequester() }
     val firstChannelFocus = remember { FocusRequester() }
     var requestedContentFocusKey by remember { mutableStateOf<String?>(null) }
+
+    // منوی دسته: نگه‌داشتن OK (یا دکمه Menu ریموت) روی نام دسته
+    val editPlaylistId = activePlaylist?.id
+    val menuGroup = groupMenu
+    if (menuGroup != null && editPlaylistId != null) {
+        val editsStore = ChannelEditsStore.of(context)
+        val visibleGroups = (uiState as? ChannelListUiState.Loaded)?.groups ?: emptyList()
+        val groupIndex = visibleGroups.indexOf(menuGroup)
+
+        fun swapGroups(delta: Int) {
+            val target = groupIndex + delta
+            if (groupIndex !in visibleGroups.indices || target !in visibleGroups.indices) return
+            val order = visibleGroups.toMutableList()
+            val tmp = order[groupIndex]
+            order[groupIndex] = order[target]
+            order[target] = tmp
+            editsStore.update(editPlaylistId) { current ->
+                current.copy(groupOrder = order + current.groupOrder.filter { it !in order })
+            }
+            reloadTrigger++
+        }
+
+        val menuOptions = buildList {
+            if (groupIndex > 0) add(ChoiceOption("بالا بردن دسته") { swapGroups(-1) })
+            if (groupIndex in 0 until visibleGroups.lastIndex) add(ChoiceOption("پایین بردن دسته") { swapGroups(1) })
+            add(
+                ChoiceOption("پنهان کردن دسته") {
+                    editsStore.update(editPlaylistId) { it.copy(hiddenGroups = it.hiddenGroups + menuGroup) }
+                    if (selectedGroup == menuGroup) selectedGroup = GROUP_ALL
+                    reloadTrigger++
+                }
+            )
+            add(ChoiceOption("موتور پخش این دسته…") { engineMenuGroup = menuGroup })
+        }
+        NovaChoiceDialog(title = menuGroup, options = menuOptions, onDismiss = { groupMenu = null })
+    }
+
+    val engineGroup = engineMenuGroup
+    if (engineGroup != null && editPlaylistId != null) {
+        val editsStore = ChannelEditsStore.of(context)
+        val currentEngine = parseBackend(editsStore.editsFor(editPlaylistId).engineByGroup[engineGroup])
+        NovaChoiceDialog(
+            title = "موتور پخش «$engineGroup»",
+            options = engineOptions(currentEngine) { picked ->
+                editsStore.update(editPlaylistId) { current ->
+                    val map = current.engineByGroup.toMutableMap()
+                    if (picked == null) map.remove(engineGroup) else map[engineGroup] = picked.name
+                    current.copy(engineByGroup = map)
+                }
+            },
+            onDismiss = { engineMenuGroup = null },
+        )
+    }
 
     LaunchedEffect(playlistsRepo) {
         if (!playlistsRepo.isLoaded.value) {
@@ -491,6 +552,7 @@ fun ChannelListScreen(
                                     text = group,
                                     selected = selectedGroup == group,
                                     onClick = { selectedGroup = group },
+                                    onLongClick = { groupMenu = group },
                                     modifier = Modifier.focusProperties {
                                         up = backFocus
                                         if (filteredChannels.isNotEmpty()) {
@@ -591,7 +653,8 @@ private fun GroupFilterChip(
     text: String,
     selected: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
@@ -634,6 +697,7 @@ private fun GroupFilterChip(
                 color = borderColor,
                 shape = shape
             )
+            .longOkPress(enabled = onLongClick != null) { onLongClick?.invoke() }
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
