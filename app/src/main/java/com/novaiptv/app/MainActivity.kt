@@ -421,7 +421,23 @@ class MainActivity : AppCompatActivity() {
                                     )
                                 },
                                 playlistRepository = playlistRepository,
-                                userDataRepository = userDataRepository
+                                channelRepository = channelRepository,
+                                userDataRepository = userDataRepository,
+                                epgRepository = epgRepository,
+                                onSearchClick = { currentScreen = Screen.SEARCH },
+                                onGuideClick = {
+                                    if (playlistRepository.playlists.value.isEmpty()) {
+                                        Toast.makeText(
+                                            applicationContext,
+                                            getString(R.string.channels_empty_no_playlist),
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    } else {
+                                        currentScreen = Screen.GUIDE
+                                    }
+                                },
+                                onSettingsClick = { currentScreen = Screen.SETTINGS },
+                                onPowerClick = { currentScreen = Screen.HOME }
                             )
                         }
                         Screen.SEARCH -> {
