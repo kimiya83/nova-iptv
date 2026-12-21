@@ -147,4 +147,10 @@
     <string name="field_epg_url">آدرس راهنما (XMLTV، اختیاری)</string>
     <string name="epg_no_data">برای این لیست داده‌ای برای راهنما پیدا نشد</string>
     <string name="epg_invalid_format">فایل راهنما خوانده نشد</string>
+
+    <!-- ورزش -->
+    <string name="sports_tab_channels">کانال‌ها</string>
+    <string name="sports_tab_schedule">الان و بعداً</string>
+    <string name="sports_empty_channels">کانال ورزشی در این لیست پیدا نشد</string>
+    <string name="sports_empty_schedule">برنامهٔ ورزشی در راهنما پیدا نشد</string>
 </resources>
