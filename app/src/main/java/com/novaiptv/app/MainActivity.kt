@@ -40,10 +40,10 @@ import com.novaiptv.app.data.epg.EpgFormat
 import com.novaiptv.app.data.epg.EpgRepository
 import com.novaiptv.app.data.playlist.PlaylistRepository
 import com.novaiptv.app.data.playlist.PlaylistType
-import com.novaiptv.app.data.user.UserDataRepository
 import com.novaiptv.app.data.xtream.VodPlayItem
 import com.novaiptv.app.data.xtream.VodProgressStore
 import com.novaiptv.app.data.xtream.VodRepository
+import com.novaiptv.app.data.user.UserDataRepository
 import com.novaiptv.app.localization.LanguageManager
 import com.novaiptv.app.player.PlaySource
 import com.novaiptv.app.player.PlayerBackend
@@ -85,6 +85,7 @@ private enum class Screen {
     SPORTS
 }
 
+/** یک کانال در صف پخش، همراه با لیستی که از آن آمده (برای تاریخچه). */
 private data class QueueItem(val playlistId: String, val channel: Channel)
 
 class MainActivity : AppCompatActivity() {
