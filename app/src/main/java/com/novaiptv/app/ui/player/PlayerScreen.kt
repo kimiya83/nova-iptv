@@ -208,7 +208,7 @@ fun PlayerScreen(
     var hudTick by remember { mutableIntStateOf(0) }
     var activeDialog by remember { mutableStateOf<PlayerDialog?>(null) }
     var videoAspect by remember { mutableFloatStateOf(16f / 9f) }
-    var resolutionLabel by remember { mutableStateOf("1080p") }
+    var resolutionLabel by remember { mutableStateOf("") }
     var bitrateMbps by remember { mutableFloatStateOf(0f) }
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var isOnline by remember { mutableStateOf(PlayerDiagnostics.isOnline(context)) }
@@ -253,6 +253,7 @@ fun PlayerScreen(
         error = null
         fallbackTried = false
         isPlayingActive = false
+        resolutionLabel = ""
         backend = channels.getOrNull(channelIndex)?.engine ?: preferredBackend
         pokeHud()
     }
@@ -262,6 +263,7 @@ fun PlayerScreen(
         sourceIndex = (sourceIndex + step + sources.size) % sources.size
         failedCount = 0
         error = null
+        resolutionLabel = ""
         pokeHud()
     }
 
@@ -273,6 +275,7 @@ fun PlayerScreen(
         fallbackTried = false
         failedCount = 0
         error = null
+        resolutionLabel = ""
         pokeHud()
     }
 
@@ -321,15 +324,8 @@ fun PlayerScreen(
         isPlayingActive = true
         if (backend == PlayerBackend.EXO) {
             runCatching {
-                val vs = ExoEngine.player(context).videoSize
-                if (vs.height > 0) {
-                    resolutionLabel = when {
-                        vs.height >= 2100 -> "4K UHD"
-                        vs.height >= 1000 -> "1080p"
-                        vs.height >= 700 -> "720p"
-                        else -> "${vs.height}p"
-                    }
-                }
+                val h = ExoEngine.player(context).videoSize.height
+                if (h > 0) resolutionLabel = resolutionLabelFor(h)
             }
         }
         if (reportedChannel != channelIndex) {
@@ -426,6 +422,10 @@ fun PlayerScreen(
 
                 override fun onVideoAspect(aspect: Float) {
                     if (aspect > 0f) videoAspect = aspect
+                    runCatching {
+                        val h = ExoEngine.player(context).videoSize.height
+                        if (h > 0) resolutionLabel = resolutionLabelFor(h)
+                    }
                 }
             })
             onDispose {
@@ -614,17 +614,12 @@ fun PlayerScreen(
                     }
                 } else {
                     when (e.key) {
-                        Key.ChannelUp -> {
+                        Key.ChannelUp, Key.DirectionUp -> {
                             changeChannel(+1)
                             true
                         }
-                        Key.ChannelDown -> {
+                        Key.ChannelDown, Key.DirectionDown -> {
                             changeChannel(-1)
-                            true
-                        }
-                        Key.DirectionUp -> {
-                            showInfo = false
-                            runCatching { mainFocus.requestFocus() }
                             true
                         }
                         else -> false
@@ -842,10 +837,16 @@ fun PlayerScreen(
                         sourceIndex = idx
                         failedCount = 0
                         error = null
+                        resolutionLabel = ""
                     }
                 }
             } else {
-                listOf(ChoiceOption("✓ $resolutionLabel (${backend.label})") {})
+                val shown = if (resolutionLabel.isNotEmpty()) {
+                    "$resolutionLabel (${backend.label})"
+                } else {
+                    backend.label
+                }
+                listOf(ChoiceOption("✓ $shown") {})
             }
             NovaChoiceDialog(
                 title = if (isPersian) "کیفیت پخش" else "Quality",
@@ -1030,19 +1031,21 @@ private fun PlayerHudOverlay(
                                 modifier = Modifier.weight(1f, fill = false)
                             )
 
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(Color(0x99202B38))
-                                    .border(1.dp, HudPillBorder, RoundedCornerShape(6.dp))
-                                    .padding(horizontal = 8.dp, vertical = 3.dp)
-                            ) {
-                                Text(
-                                    text = EpgFormat.digits(context, resolutionLabel),
-                                    color = Color.White,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
+                            if (resolutionLabel.isNotEmpty()) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(Color(0x99202B38))
+                                        .border(1.dp, HudPillBorder, RoundedCornerShape(6.dp))
+                                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                                ) {
+                                    Text(
+                                        text = EpgFormat.digits(context, resolutionLabel),
+                                        color = Color.White,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
                             }
                         }
 
@@ -1508,4 +1511,11 @@ private fun errorMessage(error: PlayError): String {
         is PlayError.Timeout -> stringResource(R.string.error_timeout)
         is PlayError.Unplayable -> stringResource(R.string.player_error_unplayable)
     }
+}
+
+private fun resolutionLabelFor(height: Int): String = when {
+    height >= 2100 -> "4K UHD"
+    height >= 1000 -> "1080p"
+    height >= 700 -> "720p"
+    else -> "${height}p"
 }
