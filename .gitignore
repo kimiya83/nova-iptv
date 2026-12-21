@@ -2,5 +2,12 @@
 .gradle/
 /local.properties
 /.idea/
+/captures/
+.externalNativeBuild/
+.cxx/
 build/
+*.apk
+*.aab
+*.keystore
+*.jks
 .DS_Store
