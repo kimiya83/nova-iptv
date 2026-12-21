@@ -25,6 +25,7 @@ object PlayerSettings {
     private const val PREFS = "player_prefs"
     private const val KEY_BUFFER = "buffer_profile"
     private const val KEY_RETRIES = "load_retries"
+    private const val KEY_PREVIEW_MUTED = "preview_muted"
 
     val retryOptions: List<Int> = listOf(2, 4, 8)
     private const val DEFAULT_RETRIES = 4
@@ -70,6 +71,29 @@ object PlayerSettings {
                 .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .edit()
                 .putInt(KEY_RETRIES, count)
+                .apply()
+        } catch (e: Exception) {
+            // ignore
+        }
+    }
+
+    /** پیش‌نمایش داخل لیست کانال‌ها بی‌صدا باشد؟ پیش‌فرض بله. */
+    fun previewMuted(context: Context): Boolean {
+        return try {
+            context.applicationContext
+                .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getBoolean(KEY_PREVIEW_MUTED, true)
+        } catch (e: Exception) {
+            true
+        }
+    }
+
+    fun setPreviewMuted(context: Context, muted: Boolean) {
+        try {
+            context.applicationContext
+                .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_PREVIEW_MUTED, muted)
                 .apply()
         } catch (e: Exception) {
             // ignore

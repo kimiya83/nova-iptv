@@ -215,6 +215,15 @@ object ExoEngine {
         }
     }
 
+    /** ۰ تا ۱؛ پیش‌نمایش لیست با ۰ (بی‌صدا) پخش می‌شود. */
+    fun setVolume(volume: Float) {
+        try {
+            player?.volume = volume.coerceIn(0f, 1f)
+        } catch (e: Throwable) {
+            // ignore
+        }
+    }
+
     fun stop() {
         try {
             player?.let {
