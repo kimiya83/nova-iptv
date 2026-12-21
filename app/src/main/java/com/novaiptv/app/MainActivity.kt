@@ -1,6 +1,7 @@
 package com.novaiptv.app
 
 import android.os.Bundle
+import android.view.KeyEvent
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -421,23 +422,7 @@ class MainActivity : AppCompatActivity() {
                                     )
                                 },
                                 playlistRepository = playlistRepository,
-                                channelRepository = channelRepository,
-                                userDataRepository = userDataRepository,
-                                epgRepository = epgRepository,
-                                onSearchClick = { currentScreen = Screen.SEARCH },
-                                onGuideClick = {
-                                    if (playlistRepository.playlists.value.isEmpty()) {
-                                        Toast.makeText(
-                                            applicationContext,
-                                            getString(R.string.channels_empty_no_playlist),
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    } else {
-                                        currentScreen = Screen.GUIDE
-                                    }
-                                },
-                                onSettingsClick = { currentScreen = Screen.SETTINGS },
-                                onPowerClick = { currentScreen = Screen.HOME }
+                                userDataRepository = userDataRepository
                             )
                         }
                         Screen.SEARCH -> {
@@ -616,6 +601,16 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }
+        }
+    }
+
+    // شبکه‌ی ایمنی: اگر Compose هنگام جابه‌جایی فوکوس به requester نصب‌نشده برخورد کرد،
+    // برنامه کرش نکند و فقط همان کلید نادیده گرفته شود.
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        return try {
+            super.dispatchKeyEvent(event)
+        } catch (e: IllegalStateException) {
+            if (e.message?.contains("FocusRequester is not initialized") == true) true else throw e
         }
     }
 
