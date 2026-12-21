@@ -147,4 +147,10 @@
     <string name="field_epg_url">Guide URL (XMLTV, optional)</string>
     <string name="epg_no_data">No guide data was found for this playlist</string>
     <string name="epg_invalid_format">The guide file couldn\'t be read</string>
+
+    <!-- Sports -->
+    <string name="sports_tab_channels">Channels</string>
+    <string name="sports_tab_schedule">On air &amp; upcoming</string>
+    <string name="sports_empty_channels">No sports channels found in this playlist</string>
+    <string name="sports_empty_schedule">No sports programs found in the guide</string>
 </resources>
