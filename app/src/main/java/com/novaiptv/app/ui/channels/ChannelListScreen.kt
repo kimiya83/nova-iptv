@@ -1,5 +1,12 @@
 package com.novaiptv.app.ui.channels
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.TrafficStats
+import android.os.Process
+import android.view.SurfaceView
 import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -14,6 +21,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,25 +34,36 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.LiveTv
-import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -52,43 +72,87 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import coil.compose.AsyncImage
 import com.novaiptv.app.R
 import com.novaiptv.app.data.Channel
-import com.novaiptv.app.data.ChannelErrorType
 import com.novaiptv.app.data.ChannelEditsStore
+import com.novaiptv.app.data.ChannelErrorType
 import com.novaiptv.app.data.ChannelRepository
+import com.novaiptv.app.data.epg.EpgFormat
+import com.novaiptv.app.data.epg.EpgRepository
+import com.novaiptv.app.data.epg.EpgState
+import com.novaiptv.app.data.epg.NowNext
 import com.novaiptv.app.data.playlist.Playlist
 import com.novaiptv.app.data.playlist.PlaylistRepository
 import com.novaiptv.app.data.user.UserDataRepository
 import com.novaiptv.app.localization.LocaleFormatter
+import com.novaiptv.app.player.ExoCallbacks
+import com.novaiptv.app.player.ExoEngine
+import com.novaiptv.app.player.PlayError
 import com.novaiptv.app.ui.components.ChoiceOption
 import com.novaiptv.app.ui.components.NovaChoiceDialog
 import com.novaiptv.app.ui.components.NovaPillButton
 import com.novaiptv.app.ui.components.engineOptions
 import com.novaiptv.app.ui.components.longOkPress
 import com.novaiptv.app.ui.components.parseBackend
-import com.novaiptv.app.ui.theme.NovaBackground
-import com.novaiptv.app.ui.theme.NovaBackgroundElevated
 import com.novaiptv.app.ui.theme.NovaError
+import com.novaiptv.app.ui.theme.NovaSuccess
 import com.novaiptv.app.ui.theme.NovaTextPrimary
 import com.novaiptv.app.ui.theme.NovaTextSecondary
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.net.Inet4Address
+import java.net.NetworkInterface
+import java.util.Locale
+import kotlin.math.abs
 
-private val NeonCyanAccent = Color(0xFF00E5FF)
+private val NeonCyan = Color(0xFF00F0FF)
+private val NeonCyanSoft = Color(0xFF00C8E6)
+private val DeepBgTop = Color(0xFF020813)
+private val DeepBgMid = Color(0xFF061629)
+private val DeepBgBottom = Color(0xFF030A16)
+private val GlassCardBg = Color(0xCC06162A)
+private val GlassBorder = Color(0x5500D2EC)
+private val GoldStar = Color(0xFFFFD600)
+private val LiveGreen = Color(0xFF22FF66)
+private val DisconnectedRed = Color(0xFFFF5252)
+
+private val BadgeColors = listOf(
+    Color(0xFFC40000),
+    Color(0xFF5327CC),
+    Color(0xFF008E1C),
+    Color(0xFF006EFF),
+    Color(0xFF0097A7),
+    Color(0xFFD84315)
+)
+
 private const val GROUP_ALL = ""
 private const val GROUP_FAVORITES = "__nova_favorites__"
 
@@ -108,10 +172,6 @@ private sealed interface ChannelListUiState {
     ) : ChannelListUiState
 }
 
-/**
- * [onChannelClick] لیست کانال‌های نمایش‌داده‌شده (بعد از فیلتر گروه/علاقه‌مندی)
- * و اندیس کانال انتخاب‌شده را می‌دهد تا پلیر بتواند کانال بعدی/قبلی را پخش کند.
- */
 @Composable
 fun ChannelListScreen(
     onBackClick: () -> Unit,
@@ -120,7 +180,12 @@ fun ChannelListScreen(
     modifier: Modifier = Modifier,
     playlistRepository: PlaylistRepository? = null,
     channelRepository: ChannelRepository? = null,
-    userDataRepository: UserDataRepository? = null
+    userDataRepository: UserDataRepository? = null,
+    epgRepository: EpgRepository? = null,
+    onSearchClick: () -> Unit = {},
+    onGuideClick: () -> Unit = {},
+    onSettingsClick: () -> Unit = {},
+    onPowerClick: () -> Unit = onBackClick
 ) {
     val context = LocalContext.current
     val playlistsRepo = playlistRepository ?: remember(context) {
@@ -132,12 +197,16 @@ fun ChannelListScreen(
     val userRepo = userDataRepository ?: remember(context) {
         UserDataRepository(context.applicationContext)
     }
+    val epgRepo = epgRepository ?: remember(context) {
+        EpgRepository(context.applicationContext)
+    }
     val coroutineScope = rememberCoroutineScope()
 
     val playlists by playlistsRepo.playlists.collectAsState()
     val activeId by playlistsRepo.activeId.collectAsState()
     val isLoaded by playlistsRepo.isLoaded.collectAsState()
     val favorites by userRepo.favorites.collectAsState()
+    val epgState by epgRepo.state.collectAsState()
 
     val activePlaylist = remember(playlists, activeId) {
         playlists.firstOrNull { it.id == activeId } ?: playlists.firstOrNull()
@@ -168,13 +237,28 @@ fun ChannelListScreen(
     var groupMenu by remember { mutableStateOf<String?>(null) }
     var engineMenuGroup by remember { mutableStateOf<String?>(null) }
 
-    val backFocus = remember { FocusRequester() }
+    var focusedChannelIndex by rememberSaveable { mutableIntStateOf(0) }
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+    val isConnected = rememberNetworkConnected(context)
+    var localIp by remember { mutableStateOf("192.168.1.10") }
+    LaunchedEffect(isConnected) {
+        localIp = withContext(Dispatchers.IO) { resolveLocalIpAddress() } ?: "192.168.1.10"
+    }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(30_000L)
+            nowMs = System.currentTimeMillis()
+        }
+    }
+
     val actionFocus = remember { FocusRequester() }
-    val allGroupFocus = remember { FocusRequester() }
+    val firstGroupFocus = remember { FocusRequester() }
     val firstChannelFocus = remember { FocusRequester() }
+    val sidebarLiveFocus = remember { FocusRequester() }
     var requestedContentFocusKey by remember { mutableStateOf<String?>(null) }
 
-    // منوی دسته: نگه‌داشتن OK (یا دکمه Menu ریموت) روی نام دسته
     val editPlaylistId = activePlaylist?.id
     val menuGroup = groupMenu
     if (menuGroup != null && editPlaylistId != null) {
@@ -223,20 +307,15 @@ fun ChannelListScreen(
                     current.copy(engineByGroup = map)
                 }
             },
-            onDismiss = { engineMenuGroup = null },
+            onDismiss = { engineMenuGroup = null }
         )
     }
 
     LaunchedEffect(playlistsRepo) {
-        if (!playlistsRepo.isLoaded.value) {
-            playlistsRepo.load()
-        }
+        if (!playlistsRepo.isLoaded.value) playlistsRepo.load()
     }
-
     LaunchedEffect(userRepo) {
-        if (!userRepo.isLoaded.value) {
-            userRepo.load()
-        }
+        if (!userRepo.isLoaded.value) userRepo.load()
     }
 
     LaunchedEffect(activeFavoriteUrls, selectedGroup) {
@@ -280,6 +359,9 @@ fun ChannelListScreen(
                     channels = result.channels,
                     groups = groups
                 )
+                coroutineScope.launch {
+                    epgRepo.load(targetPlaylist, result.channels, force = shouldRefresh)
+                }
             }
             is ChannelRepository.Result.Error -> {
                 uiState = ChannelListUiState.Error(
@@ -288,6 +370,23 @@ fun ChannelListScreen(
                     httpCode = result.httpCode
                 )
             }
+        }
+    }
+
+    val filteredChannels: List<Channel> = remember(uiState, selectedGroup, activeFavoriteUrls) {
+        val loaded = uiState as? ChannelListUiState.Loaded
+        when {
+            loaded == null -> emptyList()
+            selectedGroup == GROUP_ALL -> loaded.channels
+            selectedGroup == GROUP_FAVORITES ->
+                loaded.channels.filter { it.url in activeFavoriteUrls }
+            else -> loaded.channels.filter { it.group == selectedGroup }
+        }
+    }
+
+    LaunchedEffect(filteredChannels.size, selectedGroup) {
+        if (focusedChannelIndex !in filteredChannels.indices) {
+            focusedChannelIndex = 0
         }
     }
 
@@ -306,350 +405,392 @@ fun ChannelListScreen(
         }
     }
 
-    val headerTitle = when (val state = uiState) {
-        is ChannelListUiState.Loaded -> state.playlist.name
-        is ChannelListUiState.Error -> state.playlist.name
-        else -> activePlaylist?.name ?: stringResource(R.string.tile_live_stream)
-    }
-
-    val filteredChannels: List<Channel> = remember(uiState, selectedGroup, activeFavoriteUrls) {
-        val loaded = uiState as? ChannelListUiState.Loaded
-        when {
-            loaded == null -> emptyList()
-            selectedGroup == GROUP_ALL -> loaded.channels
-            selectedGroup == GROUP_FAVORITES ->
-                loaded.channels.filter { it.url in activeFavoriteUrls }
-            else -> loaded.channels.filter { it.group == selectedGroup }
-        }
-    }
-
     val hasFavoriteChip = remember(uiState, activeFavoriteUrls) {
         val loaded = uiState as? ChannelListUiState.Loaded
         loaded != null && loaded.channels.any { it.url in activeFavoriteUrls }
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        NovaBackground,
-                        NovaBackgroundElevated,
-                        NovaBackground
+    val previewChannel = filteredChannels.getOrNull(focusedChannelIndex)
+    val previewNowNext = remember(previewChannel, epgState, nowMs) {
+        if (previewChannel == null) NowNext(null, null)
+        else {
+            val ready = (epgState as? EpgState.Ready)?.data
+            ready?.nowNext(previewChannel, nowMs) ?: epgRepo.nowNext(previewChannel, nowMs)
+        }
+    }
+
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(DeepBgTop, DeepBgMid, DeepBgBottom)
                     )
                 )
-            )
-            .safeDrawingPadding()
-            .padding(horizontal = 40.dp, vertical = 24.dp)
-    ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            // Header row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                val downTargetFromBack = when (val state = uiState) {
-                    is ChannelListUiState.NoPlaylist,
-                    is ChannelListUiState.Error -> actionFocus
-                    is ChannelListUiState.Loaded -> when {
-                        state.groups.isNotEmpty() || hasFavoriteChip -> allGroupFocus
-                        filteredChannels.isNotEmpty() -> firstChannelFocus
-                        else -> backFocus
-                    }
-                    ChannelListUiState.Loading -> backFocus
-                }
-
-                NovaPillButton(
-                    icon = Icons.AutoMirrored.Outlined.ArrowBack,
-                    text = stringResource(R.string.settings_back),
-                    onClick = onBackClick,
+                .safeDrawingPadding()
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Row(
                     modifier = Modifier
-                        .focusRequester(backFocus)
-                        .focusProperties {
-                            up = backFocus
-                            down = downTargetFromBack
-                        }
-                )
-
-                Spacer(modifier = Modifier.width(20.dp))
-
-                Text(
-                    text = headerTitle,
-                    style = MaterialTheme.typography.headlineMedium.copy(
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = NovaTextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-
-                if (uiState is ChannelListUiState.Loaded) {
-                    val countText = LocaleFormatter.formatNumber(context, filteredChannels.size)
-                    Text(
-                        text = stringResource(R.string.channels_count, countText),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = NovaTextSecondary
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(18.dp))
-
-            when (val state = uiState) {
-                ChannelListUiState.Loading -> {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(16.dp)
-                        ) {
-                            CircularProgressIndicator(
-                                color = NeonCyanAccent,
-                                strokeWidth = 3.dp
-                            )
-                            Text(
-                                text = stringResource(R.string.channels_loading),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = NovaTextPrimary
-                            )
-                        }
-                    }
-                }
-
-                ChannelListUiState.NoPlaylist -> {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(20.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.LiveTv,
-                                contentDescription = null,
-                                tint = NeonCyanAccent,
-                                modifier = Modifier.size(56.dp)
-                            )
-                            Text(
-                                text = stringResource(R.string.channels_empty_no_playlist),
-                                style = MaterialTheme.typography.titleLarge,
-                                color = NovaTextPrimary,
-                                textAlign = TextAlign.Center
-                            )
-                            NovaPillButton(
-                                icon = Icons.Outlined.Add,
-                                text = stringResource(R.string.action_add_playlist),
-                                onClick = onAddPlaylistClick,
-                                modifier = Modifier
-                                    .focusRequester(actionFocus)
-                                    .focusProperties {
-                                        up = backFocus
-                                        down = actionFocus
-                                    }
-                            )
-                        }
-                    }
-                }
-
-                is ChannelListUiState.Error -> {
-                    val localizedErrorMessage = when (state.type) {
-                        ChannelErrorType.NO_INTERNET_OR_DNS ->
-                            stringResource(R.string.error_no_internet_dns)
-                        ChannelErrorType.TIMEOUT ->
-                            stringResource(R.string.error_timeout)
-                        ChannelErrorType.HTTP_ERROR ->
-                            stringResource(R.string.error_http_code, state.httpCode ?: 0)
-                        ChannelErrorType.INVALID_FORMAT ->
-                            stringResource(R.string.error_invalid_playlist_format)
-                    }
-
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(18.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.ErrorOutline,
-                                contentDescription = null,
-                                tint = NovaError,
-                                modifier = Modifier.size(56.dp)
-                            )
-                            Text(
-                                text = localizedErrorMessage,
-                                style = MaterialTheme.typography.titleLarge,
-                                color = NovaTextPrimary,
-                                textAlign = TextAlign.Center
-                            )
-                            NovaPillButton(
-                                icon = Icons.Outlined.Refresh,
-                                text = stringResource(R.string.action_retry),
-                                onClick = {
-                                    forceRefresh = true
-                                    reloadTrigger++
-                                },
-                                modifier = Modifier
-                                    .focusRequester(actionFocus)
-                                    .focusProperties {
-                                        up = backFocus
-                                        down = actionFocus
-                                    }
-                            )
-                        }
-                    }
-                }
-
-                is ChannelListUiState.Loaded -> {
-                    val showGroupBar = state.groups.isNotEmpty() || hasFavoriteChip
-                    if (showGroupBar) {
-                        LazyRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            contentPadding = PaddingValues(vertical = 4.dp)
-                        ) {
-                            item(key = "group_all") {
-                                GroupFilterChip(
-                                    text = stringResource(R.string.channels_group_all),
-                                    selected = selectedGroup == GROUP_ALL,
-                                    onClick = { selectedGroup = GROUP_ALL },
-                                    modifier = Modifier
-                                        .focusRequester(allGroupFocus)
-                                        .focusProperties {
-                                            up = backFocus
-                                            if (filteredChannels.isNotEmpty()) {
-                                                down = firstChannelFocus
-                                            }
-                                        }
-                                )
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(18.dp)
+                ) {
+                    FloatingSidebar(
+                        liveFocus = sidebarLiveFocus,
+                        rightTarget = if (filteredChannels.isNotEmpty()) firstChannelFocus else actionFocus,
+                        onSearchClick = onSearchClick,
+                        onLiveClick = {
+                            if (filteredChannels.isNotEmpty()) {
+                                runCatching { firstChannelFocus.requestFocus() }
                             }
-                            if (hasFavoriteChip) {
-                                item(key = "group_favorites") {
-                                    GroupFilterChip(
-                                        text = stringResource(R.string.channels_group_favorites),
-                                        selected = selectedGroup == GROUP_FAVORITES,
-                                        onClick = { selectedGroup = GROUP_FAVORITES },
-                                        modifier = Modifier.focusProperties {
-                                            up = backFocus
-                                            if (filteredChannels.isNotEmpty()) {
-                                                down = firstChannelFocus
-                                            }
-                                        }
+                        },
+                        onGuideClick = onGuideClick,
+                        onSettingsClick = onSettingsClick,
+                        onPowerClick = onPowerClick
+                    )
+
+                    when (val state = uiState) {
+                        ChannelListUiState.Loading -> {
+                            Box(
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                                ) {
+                                    CircularProgressIndicator(color = NeonCyan, strokeWidth = 3.dp)
+                                    Text(
+                                        text = stringResource(R.string.channels_loading),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = NovaTextPrimary
                                     )
                                 }
                             }
-                            items(
-                                items = state.groups,
-                                key = { "group_$it" }
-                            ) { group ->
-                                GroupFilterChip(
-                                    text = group,
-                                    selected = selectedGroup == group,
-                                    onClick = { selectedGroup = group },
-                                    onLongClick = { groupMenu = group },
-                                    modifier = Modifier.focusProperties {
-                                        up = backFocus
-                                        if (filteredChannels.isNotEmpty()) {
-                                            down = firstChannelFocus
-                                        }
-                                    }
-                                )
+                        }
+
+                        ChannelListUiState.NoPlaylist -> {
+                            Box(
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(18.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.LiveTv,
+                                        contentDescription = null,
+                                        tint = NeonCyan,
+                                        modifier = Modifier.size(56.dp)
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.channels_empty_no_playlist),
+                                        style = MaterialTheme.typography.titleLarge,
+                                        color = NovaTextPrimary,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    NovaPillButton(
+                                        icon = Icons.Outlined.Add,
+                                        text = stringResource(R.string.action_add_playlist),
+                                        onClick = onAddPlaylistClick,
+                                        modifier = Modifier.focusRequester(actionFocus)
+                                    )
+                                }
                             }
                         }
-                        Spacer(modifier = Modifier.height(14.dp))
-                    }
 
-                    if (filteredChannels.isEmpty()) {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = stringResource(R.string.channels_empty_list),
-                                style = MaterialTheme.typography.titleLarge,
-                                color = NovaTextSecondary
-                            )
+                        is ChannelListUiState.Error -> {
+                            val localizedErrorMessage = when (state.type) {
+                                ChannelErrorType.NO_INTERNET_OR_DNS ->
+                                    stringResource(R.string.error_no_internet_dns)
+                                ChannelErrorType.TIMEOUT ->
+                                    stringResource(R.string.error_timeout)
+                                ChannelErrorType.HTTP_ERROR ->
+                                    stringResource(R.string.error_http_code, state.httpCode ?: 0)
+                                ChannelErrorType.INVALID_FORMAT ->
+                                    stringResource(R.string.error_invalid_playlist_format)
+                            }
+                            Box(
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.ErrorOutline,
+                                        contentDescription = null,
+                                        tint = NovaError,
+                                        modifier = Modifier.size(54.dp)
+                                    )
+                                    Text(
+                                        text = localizedErrorMessage,
+                                        style = MaterialTheme.typography.titleLarge,
+                                        color = NovaTextPrimary,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    NovaPillButton(
+                                        icon = Icons.Outlined.Refresh,
+                                        text = stringResource(R.string.action_retry),
+                                        onClick = {
+                                            forceRefresh = true
+                                            reloadTrigger++
+                                        },
+                                        modifier = Modifier.focusRequester(actionFocus)
+                                    )
+                                }
+                            }
                         }
-                    } else {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                            contentPadding = PaddingValues(vertical = 6.dp)
-                        ) {
-                            itemsIndexed(
-                                items = filteredChannels,
-                                key = { index, channel -> "${index}_${channel.url}_${channel.name}" }
-                            ) { index, channel ->
-                                val isFav = channel.url in activeFavoriteUrls
-                                val rowModifier = if (index == 0) {
-                                    Modifier
-                                        .focusRequester(firstChannelFocus)
-                                        .focusProperties {
-                                            up = if (showGroupBar) {
-                                                allGroupFocus
-                                            } else {
-                                                backFocus
-                                            }
-                                        }
-                                } else {
-                                    Modifier
-                                }
-                                val starModifier = if (index == 0) {
-                                    Modifier.focusProperties {
-                                        up = if (showGroupBar) {
-                                            allGroupFocus
-                                        } else {
-                                            backFocus
-                                        }
-                                    }
-                                } else {
-                                    Modifier
-                                }
 
-                                ChannelRowItem(
-                                    indexText = LocaleFormatter.formatNumber(context, index + 1),
-                                    channel = channel,
-                                    isFavorite = isFav,
-                                    onClick = { onChannelClick(filteredChannels, index) },
-                                    onToggleFavorite = {
-                                        coroutineScope.launch {
-                                            val added = userRepo.toggleFavorite(
-                                                state.playlist.id,
-                                                channel
-                                            )
-                                            Toast.makeText(
-                                                context,
-                                                context.getString(
-                                                    if (added) {
-                                                        R.string.favorite_added
-                                                    } else {
-                                                        R.string.favorite_removed
+                        is ChannelListUiState.Loaded -> {
+                            Column(
+                                modifier = Modifier
+                                    .weight(0.56f)
+                                    .fillMaxHeight()
+                            ) {
+                                LazyRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    contentPadding = PaddingValues(vertical = 4.dp)
+                                ) {
+                                    item(key = "group_all") {
+                                        CategoryPillChip(
+                                            text = stringResource(R.string.channels_group_all),
+                                            selected = selectedGroup == GROUP_ALL,
+                                            onClick = { selectedGroup = GROUP_ALL },
+                                            modifier = Modifier
+                                                .focusRequester(firstGroupFocus)
+                                                .focusProperties {
+                                                    left = sidebarLiveFocus
+                                                    if (filteredChannels.isNotEmpty()) {
+                                                        down = firstChannelFocus
                                                     }
-                                                ),
-                                                Toast.LENGTH_SHORT
-                                            ).show()
+                                                }
+                                        )
+                                    }
+                                    if (hasFavoriteChip) {
+                                        item(key = "group_favorites") {
+                                            CategoryPillChip(
+                                                text = stringResource(R.string.channels_group_favorites),
+                                                selected = selectedGroup == GROUP_FAVORITES,
+                                                onClick = { selectedGroup = GROUP_FAVORITES },
+                                                modifier = Modifier.focusProperties {
+                                                    if (filteredChannels.isNotEmpty()) {
+                                                        down = firstChannelFocus
+                                                    }
+                                                }
+                                            )
                                         }
-                                    },
-                                    rowModifier = rowModifier,
-                                    starModifier = starModifier
-                                )
+                                    }
+                                    items(
+                                        items = state.groups,
+                                        key = { "group_$it" }
+                                    ) { group ->
+                                        CategoryPillChip(
+                                            text = group,
+                                            selected = selectedGroup == group,
+                                            onClick = { selectedGroup = group },
+                                            onLongClick = { groupMenu = group },
+                                            modifier = Modifier.focusProperties {
+                                                if (filteredChannels.isNotEmpty()) {
+                                                    down = firstChannelFocus
+                                                }
+                                            }
+                                        )
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(10.dp))
+
+                                if (filteredChannels.isEmpty()) {
+                                    Box(
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.channels_empty_list),
+                                            style = MaterialTheme.typography.titleLarge,
+                                            color = NovaTextSecondary
+                                        )
+                                    }
+                                } else {
+                                    LazyColumn(
+                                        modifier = Modifier.fillMaxSize(),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        contentPadding = PaddingValues(vertical = 4.dp, horizontal = 4.dp)
+                                    ) {
+                                        itemsIndexed(
+                                            items = filteredChannels,
+                                            key = { index, ch -> "${index}_${ch.url}_${ch.name}" }
+                                        ) { index, channel ->
+                                            val isFav = channel.url in activeFavoriteUrls
+                                            val isSelected = index == focusedChannelIndex
+                                            val rowModifier = if (index == 0) {
+                                                Modifier
+                                                    .focusRequester(firstChannelFocus)
+                                                    .focusProperties {
+                                                        up = firstGroupFocus
+                                                        left = sidebarLiveFocus
+                                                    }
+                                            } else {
+                                                Modifier.focusProperties {
+                                                    left = sidebarLiveFocus
+                                                }
+                                            }
+
+                                            NeonChannelRow(
+                                                numberText = LocaleFormatter.formatNumber(context, index + 1),
+                                                channel = channel,
+                                                isSelected = isSelected,
+                                                isFavorite = isFav,
+                                                onFocus = { focusedChannelIndex = index },
+                                                onClick = { onChannelClick(filteredChannels, index) },
+                                                onToggleFavorite = {
+                                                    coroutineScope.launch {
+                                                        val added = userRepo.toggleFavorite(state.playlist.id, channel)
+                                                        Toast.makeText(
+                                                            context,
+                                                            context.getString(
+                                                                if (added) R.string.favorite_added
+                                                                else R.string.favorite_removed
+                                                            ),
+                                                            Toast.LENGTH_SHORT
+                                                        ).show()
+                                                    }
+                                                },
+                                                modifier = rowModifier
+                                            )
+                                        }
+                                    }
+                                }
                             }
+
+                            RightPreviewAndEpgPane(
+                                channel = previewChannel,
+                                nowNext = previewNowNext,
+                                nowMs = nowMs,
+                                onOpenFullscreen = {
+                                    if (filteredChannels.isNotEmpty()) {
+                                        onChannelClick(
+                                            filteredChannels,
+                                            focusedChannelIndex.coerceIn(0, filteredChannels.lastIndex)
+                                        )
+                                    }
+                                },
+                                modifier = Modifier
+                                    .weight(0.44f)
+                                    .fillMaxHeight()
+                            )
                         }
                     }
                 }
+
+                BottomStatusFooter(
+                    ipAddress = localIp,
+                    isConnected = isConnected
+                )
             }
         }
     }
 }
 
 @Composable
-private fun GroupFilterChip(
+private fun FloatingSidebar(
+    liveFocus: FocusRequester,
+    rightTarget: FocusRequester,
+    onSearchClick: () -> Unit,
+    onLiveClick: () -> Unit,
+    onGuideClick: () -> Unit,
+    onSettingsClick: () -> Unit,
+    onPowerClick: () -> Unit
+) {
+    val shape = RoundedCornerShape(26.dp)
+    val items = listOf(
+        Triple(Icons.Outlined.Search, false, onSearchClick),
+        Triple(Icons.Outlined.Tv, true, onLiveClick),
+        Triple(Icons.AutoMirrored.Outlined.FormatListBulleted, false, onGuideClick),
+        Triple(Icons.Outlined.Settings, false, onSettingsClick),
+        Triple(Icons.Outlined.PowerSettingsNew, false, onPowerClick)
+    )
+
+    Column(
+        modifier = Modifier
+            .width(66.dp)
+            .fillMaxHeight()
+            .clip(shape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color(0xD9081B33), Color(0xD9040E1D))
+                )
+            )
+            .border(1.2.dp, GlassBorder, shape)
+            .padding(vertical = 22.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceEvenly
+    ) {
+        items.forEachIndexed { idx, (icon, isActive, onClick) ->
+            SidebarIconItem(
+                icon = icon,
+                isActive = isActive,
+                onClick = onClick,
+                modifier = (if (idx == 1) Modifier.focusRequester(liveFocus) else Modifier)
+                    .focusProperties { right = rightTarget }
+            )
+        }
+    }
+}
+
+@Composable
+private fun SidebarIconItem(
+    icon: ImageVector,
+    isActive: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
+    val scale by animateFloatAsState(if (isFocused) 1.15f else 1f, label = "sb_scale")
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(50.dp)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        if (isActive || isFocused) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .width(4.dp)
+                    .height(28.dp)
+                    .clip(RoundedCornerShape(topEnd = 4.dp, bottomEnd = 4.dp))
+                    .background(NeonCyan)
+            )
+        }
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (isFocused || isActive) NeonCyan else NeonCyanSoft.copy(alpha = 0.78f),
+            modifier = Modifier
+                .size(28.dp)
+                .scale(scale)
+        )
+    }
+}
+
+@Composable
+private fun CategoryPillChip(
     text: String,
     selected: Boolean,
     onClick: () -> Unit,
@@ -660,43 +801,35 @@ private fun GroupFilterChip(
     val isFocused by interactionSource.collectIsFocusedAsState()
     val shape = RoundedCornerShape(50)
 
-    val scale by animateFloatAsState(
-        targetValue = if (isFocused) 1.05f else 1f,
-        label = "group_chip_scale"
+    val scale by animateFloatAsState(if (isFocused) 1.06f else 1f, label = "cat_scale")
+    val bgColor by animateColorAsState(
+        targetValue = when {
+            selected -> NeonCyan
+            isFocused -> Color(0xFF0E3554)
+            else -> Color(0xCC06172B)
+        },
+        label = "cat_bg"
     )
     val borderColor by animateColorAsState(
         targetValue = when {
-            isFocused || selected -> NeonCyanAccent
-            else -> NovaTextSecondary.copy(alpha = 0.35f)
+            selected || isFocused -> NeonCyan
+            else -> Color(0xFF154E75)
         },
-        label = "group_chip_border"
-    )
-    val containerColor by animateColorAsState(
-        targetValue = when {
-            selected && isFocused -> NeonCyanAccent.copy(alpha = 0.28f)
-            selected -> NeonCyanAccent.copy(alpha = 0.18f)
-            isFocused -> NovaBackgroundElevated
-            else -> NovaBackgroundElevated.copy(alpha = 0.55f)
-        },
-        label = "group_chip_container"
+        label = "cat_border"
     )
 
     Box(
         modifier = modifier
             .scale(scale)
             .shadow(
-                elevation = if (isFocused) 12.dp else 0.dp,
+                elevation = if (selected || isFocused) 14.dp else 0.dp,
                 shape = shape,
-                ambientColor = NeonCyanAccent,
-                spotColor = NeonCyanAccent
+                ambientColor = NeonCyan,
+                spotColor = NeonCyan
             )
             .clip(shape)
-            .background(color = containerColor, shape = shape)
-            .border(
-                width = if (isFocused || selected) 2.dp else 1.dp,
-                color = borderColor,
-                shape = shape
-            )
+            .background(bgColor, shape)
+            .border(if (isFocused) 2.dp else 1.2.dp, borderColor, shape)
             .longOkPress(enabled = onLongClick != null) { onLongClick?.invoke() }
             .clickable(
                 interactionSource = interactionSource,
@@ -704,15 +837,16 @@ private fun GroupFilterChip(
                 role = Role.Tab,
                 onClick = onClick
             )
-            .padding(horizontal = 18.dp, vertical = 9.dp),
+            .padding(horizontal = 22.dp, vertical = 9.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = text,
             style = MaterialTheme.typography.titleSmall.copy(
+                fontSize = 15.sp,
                 fontWeight = if (selected || isFocused) FontWeight.Bold else FontWeight.Medium
             ),
-            color = if (selected || isFocused) NeonCyanAccent else NovaTextPrimary,
+            color = if (selected) Color(0xFF03101D) else Color.White,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -720,171 +854,622 @@ private fun GroupFilterChip(
 }
 
 @Composable
-private fun ChannelRowItem(
-    indexText: String,
+private fun NeonChannelRow(
+    numberText: String,
     channel: Channel,
+    isSelected: Boolean,
     isFavorite: Boolean,
+    onFocus: () -> Unit,
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit,
-    rowModifier: Modifier = Modifier,
-    starModifier: Modifier = Modifier
+    modifier: Modifier = Modifier
 ) {
-    val rowInteractionSource = remember { MutableInteractionSource() }
-    val isRowFocused by rowInteractionSource.collectIsFocusedAsState()
-    val rowShape = RoundedCornerShape(14.dp)
+    val rowInteraction = remember { MutableInteractionSource() }
+    val isRowFocused by rowInteraction.collectIsFocusedAsState()
+    val highlighted = isRowFocused || isSelected
 
-    val rowScale by animateFloatAsState(
-        targetValue = if (isRowFocused) 1.015f else 1f,
-        label = "channel_row_scale"
-    )
-    val rowBorderColor by animateColorAsState(
-        targetValue = if (isRowFocused) NeonCyanAccent else NovaTextSecondary.copy(alpha = 0.22f),
-        label = "channel_row_border"
-    )
-    val rowContainerColor by animateColorAsState(
-        targetValue = if (isRowFocused) {
-            NeonCyanAccent.copy(alpha = 0.14f)
-        } else {
-            NovaBackgroundElevated.copy(alpha = 0.60f)
-        },
-        label = "channel_row_bg"
-    )
-
-    val starInteractionSource = remember { MutableInteractionSource() }
-    val isStarFocused by starInteractionSource.collectIsFocusedAsState()
-    val starShape = RoundedCornerShape(14.dp)
-
-    val starScale by animateFloatAsState(
-        targetValue = if (isStarFocused) 1.08f else 1f,
-        label = "channel_star_scale"
-    )
-    val starBorderColor by animateColorAsState(
-        targetValue = when {
-            isStarFocused -> NeonCyanAccent
-            isFavorite -> NeonCyanAccent.copy(alpha = 0.45f)
-            else -> NovaTextSecondary.copy(alpha = 0.22f)
-        },
-        label = "channel_star_border"
-    )
-    val starContainerColor by animateColorAsState(
-        targetValue = when {
-            isStarFocused -> NeonCyanAccent.copy(alpha = 0.18f)
-            else -> NovaBackgroundElevated.copy(alpha = 0.60f)
-        },
-        label = "channel_star_bg"
-    )
+    val shape = RoundedCornerShape(16.dp)
+    val scale by animateFloatAsState(if (isRowFocused) 1.015f else 1f, label = "row_scale")
+    val qualityTag = remember(channel.name) { detectQualityBadge(channel.name) }
+    val regionTag = remember(channel.group) { shortRegionOrGroup(channel.group) }
 
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Row(
-            modifier = rowModifier
-                .weight(1f)
-                .scale(rowScale)
-                .shadow(
-                    elevation = if (isRowFocused) 12.dp else 0.dp,
-                    shape = rowShape,
-                    ambientColor = NeonCyanAccent,
-                    spotColor = NeonCyanAccent
-                )
-                .clip(rowShape)
-                .background(color = rowContainerColor, shape = rowShape)
-                .border(
-                    width = if (isRowFocused) 2.dp else 1.dp,
-                    color = rowBorderColor,
-                    shape = rowShape
-                )
-                .clickable(
-                    interactionSource = rowInteractionSource,
-                    indication = null,
-                    role = Role.Button,
-                    onClick = onClick
-                )
-                .padding(horizontal = 20.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = indexText,
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.Bold
-                ),
-                color = if (isRowFocused) NeonCyanAccent else NovaTextSecondary,
-                modifier = Modifier.width(54.dp)
-            )
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(
-                    text = channel.name,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = if (isRowFocused) FontWeight.Bold else FontWeight.SemiBold
-                    ),
-                    color = NovaTextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (channel.group.isNotEmpty()) {
-                    Text(
-                        text = channel.group,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (isRowFocused) {
-                            NeonCyanAccent.copy(alpha = 0.9f)
-                        } else {
-                            NovaTextSecondary
-                        },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+        modifier = modifier
+            .fillMaxWidth()
+            .scale(scale)
+            .drawBehind {
+                if (highlighted) {
+                    val cr = CornerRadius(16.dp.toPx(), 16.dp.toPx())
+                    val alphas = floatArrayOf(0.22f, 0.14f, 0.07f)
+                    alphas.forEachIndexed { idx, a ->
+                        drawRoundRect(
+                            color = NeonCyan.copy(alpha = a),
+                            cornerRadius = cr,
+                            style = Stroke(width = ((idx + 1) * 5).dp.toPx())
+                        )
+                    }
                 }
             }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Icon(
-                imageVector = Icons.Outlined.PlayArrow,
-                contentDescription = null,
-                tint = if (isRowFocused) NeonCyanAccent else NovaTextSecondary,
-                modifier = Modifier.size(26.dp)
+            .clip(shape)
+            .background(
+                if (highlighted) {
+                    Brush.horizontalGradient(
+                        listOf(Color(0x5500D8F0), Color(0x3300A8CC))
+                    )
+                } else {
+                    Brush.horizontalGradient(
+                        listOf(Color(0x55071729), Color(0x33061322))
+                    )
+                },
+                shape
             )
+            .border(
+                width = if (highlighted) 2.dp else 1.dp,
+                color = if (highlighted) NeonCyan else Color(0x22FFFFFF),
+                shape = shape
+            )
+            .onFocusChanged { if (it.isFocused) onFocus() }
+            .longOkPress { onToggleFavorite() }
+            .clickable(
+                interactionSource = rowInteraction,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick
+            )
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = numberText,
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontWeight = if (highlighted) FontWeight.Bold else FontWeight.Medium,
+                fontSize = 16.sp
+            ),
+            color = if (highlighted) Color.White else NovaTextSecondary,
+            modifier = Modifier.width(54.dp)
+        )
+
+        ChannelBadge(
+            name = channel.name,
+            logoUrl = channel.logo
+        )
+
+        Spacer(modifier = Modifier.width(14.dp))
+
+        Text(
+            text = channel.name,
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontWeight = if (highlighted) FontWeight.Bold else FontWeight.Medium,
+                fontSize = 16.sp,
+                textDirection = TextDirection.Content
+            ),
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+
+        if (qualityTag != null) {
+            Spacer(modifier = Modifier.width(8.dp))
+            Box(
+                modifier = Modifier
+                    .border(
+                        width = 1.2.dp,
+                        color = if (highlighted) NeonCyan else NeonCyanSoft.copy(alpha = 0.65f),
+                        shape = RoundedCornerShape(6.dp)
+                    )
+                    .padding(horizontal = 7.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    text = qualityTag,
+                    color = if (highlighted) NeonCyan else NeonCyanSoft,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
 
-        Box(
-            modifier = starModifier
-                .size(54.dp)
-                .scale(starScale)
-                .shadow(
-                    elevation = if (isStarFocused) 12.dp else 0.dp,
-                    shape = starShape,
-                    ambientColor = NeonCyanAccent,
-                    spotColor = NeonCyanAccent
-                )
-                .clip(starShape)
-                .background(color = starContainerColor, shape = starShape)
-                .border(
-                    width = if (isStarFocused) 2.dp else 1.dp,
-                    color = starBorderColor,
-                    shape = starShape
-                )
-                .clickable(
-                    interactionSource = starInteractionSource,
-                    indication = null,
-                    role = Role.Button,
-                    onClick = onToggleFavorite
-                ),
-            contentAlignment = Alignment.Center
-        ) {
+        if (isFavorite || highlighted) {
+            Spacer(modifier = Modifier.width(8.dp))
             Icon(
                 imageVector = if (isFavorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
                 contentDescription = stringResource(
                     if (isFavorite) R.string.favorite_remove else R.string.favorite_add
                 ),
-                tint = if (isFavorite || isStarFocused) NeonCyanAccent else NovaTextSecondary,
-                modifier = Modifier.size(26.dp)
+                tint = if (isFavorite) GoldStar else NovaTextSecondary,
+                modifier = Modifier
+                    .size(22.dp)
+                    .clickable(onClick = onToggleFavorite)
+            )
+        } else if (regionTag != null) {
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(
+                text = regionTag,
+                color = NovaTextSecondary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1
             )
         }
     }
+}
+
+@Composable
+private fun ChannelBadge(name: String, logoUrl: String) {
+    val bgColor = remember(name) {
+        BadgeColors[abs(name.hashCode()) % BadgeColors.size]
+    }
+    val initials = remember(name) {
+        val parts = name.trim().split(" ").filter { it.isNotBlank() }
+        when {
+            parts.size >= 2 -> "${parts[0].first()}${parts[1].first()}".uppercase(Locale.US)
+            name.length >= 2 -> name.take(2).uppercase(Locale.US)
+            else -> name.take(1).uppercase(Locale.US)
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .size(34.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(bgColor),
+        contentAlignment = Alignment.Center
+    ) {
+        if (logoUrl.isNotBlank()) {
+            AsyncImage(
+                model = logoUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Text(
+                text = initials,
+                color = Color.White,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun RightPreviewAndEpgPane(
+    channel: Channel?,
+    nowNext: NowNext,
+    nowMs: Long,
+    onOpenFullscreen: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val previewShape = RoundedCornerShape(18.dp)
+    val surface = remember { SurfaceView(context).apply { keepScreenOn = true } }
+
+    var isBuffering by remember { mutableStateOf(false) }
+    var isPlaying by remember { mutableStateOf(false) }
+    var hasPreviewError by remember { mutableStateOf(false) }
+    var bitrateMbps by remember { mutableFloatStateOf(0f) }
+
+    DisposableEffect(surface) {
+        ExoEngine.setSurface(context, surface)
+        ExoEngine.setCallbacks(context, object : ExoCallbacks {
+            override fun onPlaying() {
+                isPlaying = true
+                isBuffering = false
+                hasPreviewError = false
+            }
+
+            override fun onBuffering(active: Boolean) {
+                isBuffering = active
+            }
+
+            override fun onFailure(reason: PlayError) {
+                isPlaying = false
+                isBuffering = false
+                hasPreviewError = true
+            }
+
+            override fun onVideoAspect(aspect: Float) = Unit
+        })
+        onDispose {
+            ExoEngine.setCallbacks(context, null)
+            ExoEngine.clearSurface(surface)
+            ExoEngine.stop()
+        }
+    }
+
+    LaunchedEffect(channel?.url) {
+        val url = channel?.url
+        isPlaying = false
+        hasPreviewError = false
+        if (url.isNullOrBlank()) {
+            ExoEngine.stop()
+            return@LaunchedEffect
+        }
+        isBuffering = true
+        delay(450L)
+        val started = ExoEngine.play(context, url)
+        if (!started) {
+            isBuffering = false
+            hasPreviewError = true
+        }
+    }
+
+    LaunchedEffect(isPlaying, channel?.url) {
+        if (!isPlaying) {
+            bitrateMbps = 0f
+            return@LaunchedEffect
+        }
+        val uid = Process.myUid()
+        var lastBytes = TrafficStats.getUidRxBytes(uid)
+        var lastTime = System.currentTimeMillis()
+        while (true) {
+            delay(1500L)
+            val nowBytes = TrafficStats.getUidRxBytes(uid)
+            val nowTime = System.currentTimeMillis()
+            val dtSec = ((nowTime - lastTime).coerceAtLeast(1L)) / 1000f
+            if (lastBytes >= 0L && nowBytes >= lastBytes) {
+                val mbps = ((nowBytes - lastBytes) * 8f) / (dtSec * 1_000_000f)
+                bitrateMbps = mbps.coerceAtLeast(0f)
+            }
+            lastBytes = nowBytes
+            lastTime = nowTime
+        }
+    }
+
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .clip(previewShape)
+                .background(Color(0xFF040D1A))
+                .border(1.8.dp, NeonCyanSoft.copy(alpha = 0.85f), previewShape)
+                .clickable(onClick = onOpenFullscreen)
+        ) {
+            if (channel != null && !hasPreviewError) {
+                AndroidView(
+                    factory = { surface },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+
+            if (channel == null || hasPreviewError) {
+                Column(
+                    modifier = Modifier.align(Alignment.Center),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.LiveTv,
+                        contentDescription = null,
+                        tint = NeonCyanSoft,
+                        modifier = Modifier.size(44.dp)
+                    )
+                    if (channel != null) {
+                        Text(
+                            text = channel.name,
+                            color = NovaTextPrimary,
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                    }
+                }
+            } else if (isBuffering && !isPlaying) {
+                CircularProgressIndicator(
+                    color = NeonCyan,
+                    strokeWidth = 3.dp,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .align(Alignment.Center)
+                )
+            }
+
+            if (isPlaying) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(12.dp)
+                        .size(12.dp)
+                        .shadow(8.dp, CircleShape, ambientColor = LiveGreen, spotColor = LiveGreen)
+                        .clip(CircleShape)
+                        .background(LiveGreen)
+                )
+            }
+        }
+
+        EpgInfoCard(
+            channel = channel,
+            nowNext = nowNext,
+            nowMs = nowMs,
+            bitrateMbps = bitrateMbps,
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+        )
+    }
+}
+
+@Composable
+private fun EpgInfoCard(
+    channel: Channel?,
+    nowNext: NowNext,
+    nowMs: Long,
+    bitrateMbps: Float,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val shape = RoundedCornerShape(18.dp)
+    val quality = remember(channel?.name) { detectQualityBadge(channel?.name.orEmpty()) ?: "HD" }
+    val cur = nowNext.now
+    val nxt = nowNext.next
+
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(GlassCardBg)
+            .border(1.5.dp, GlassBorder, shape)
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = if (channel != null) "${channel.name}  •  $quality" else "—",
+                color = Color.White,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Speed,
+                    contentDescription = null,
+                    tint = NeonCyan,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = if (bitrateMbps > 0.05f) {
+                        String.format(Locale.US, "%.1f Mbps", bitrateMbps)
+                    } else {
+                        "LIVE"
+                    },
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+
+        Text(
+            text = cur?.title ?: stringResource(R.string.guide_no_program),
+            color = Color.White,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.titleMedium.copy(
+                textDirection = TextDirection.Content
+            ),
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            val totalMs = if (cur != null) (cur.stop - cur.start).coerceAtLeast(1L) else 1L
+            val progress = if (cur != null) {
+                ((nowMs - cur.start).toFloat() / totalMs.toFloat()).coerceIn(0f, 1f)
+            } else {
+                0f
+            }
+            val remainMin = if (cur != null) {
+                ((cur.stop - nowMs).coerceAtLeast(0L) / 60_000L).toInt()
+            } else {
+                0
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF0E3958))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(progress)
+                        .fillMaxHeight()
+                        .clip(CircleShape)
+                        .background(NeonCyan)
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (cur != null) EpgFormat.clock(context, cur.start) else "--:--",
+                    color = Color.White,
+                    fontSize = 14.sp
+                )
+                Text(
+                    text = if (cur != null) "( $remainMin min )" else "",
+                    color = NovaTextSecondary,
+                    fontSize = 14.sp
+                )
+                Text(
+                    text = if (cur != null) EpgFormat.clock(context, cur.stop) else "--:--",
+                    color = Color.White,
+                    fontSize = 14.sp
+                )
+            }
+        }
+
+        HorizontalDivider(color = GlassBorder, thickness = 1.dp)
+
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            val nextLabel = stringResource(R.string.guide_next)
+            Text(
+                text = if (nxt != null) "$nextLabel: ${nxt.title}" else "$nextLabel: —",
+                color = Color.White,
+                fontSize = 15.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    textDirection = TextDirection.Content
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (nxt != null) {
+                Text(
+                    text = EpgFormat.range(context, nxt),
+                    color = NovaTextSecondary,
+                    fontSize = 13.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BottomStatusFooter(
+    ipAddress: String,
+    isConnected: Boolean
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        HorizontalDivider(color = GlassBorder, thickness = 1.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Language,
+                contentDescription = null,
+                tint = NeonCyanSoft,
+                modifier = Modifier.size(20.dp)
+            )
+            Text(
+                text = ipAddress,
+                color = Color.White,
+                fontSize = 14.sp
+            )
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .height(16.dp)
+                    .background(NeonCyanSoft.copy(alpha = 0.6f))
+            )
+            val statusColor = if (isConnected) NovaSuccess else DisconnectedRed
+            Box(
+                modifier = Modifier
+                    .size(10.dp)
+                    .clip(CircleShape)
+                    .background(statusColor)
+            )
+            Text(
+                text = stringResource(
+                    if (isConnected) R.string.status_connected else R.string.status_disconnected
+                ),
+                color = statusColor,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+    }
+}
+
+private fun detectQualityBadge(name: String): String? {
+    val upper = name.uppercase(Locale.US)
+    return when {
+        upper.contains("4K") || upper.contains("UHD") -> "4K"
+        upper.contains("FHD") || upper.contains("1080") -> "FHD"
+        upper.contains("HD") || upper.contains("720") -> "HD"
+        else -> null
+    }
+}
+
+private fun shortRegionOrGroup(group: String): String? {
+    val trimmed = group.trim()
+    if (trimmed.isEmpty()) return null
+    return if (trimmed.length <= 4) trimmed.uppercase(Locale.US) else null
+}
+
+private fun resolveLocalIpAddress(): String? {
+    return runCatching {
+        val interfaces = NetworkInterface.getNetworkInterfaces() ?: return null
+        while (interfaces.hasMoreElements()) {
+            val intf = interfaces.nextElement()
+            if (!intf.isUp || intf.isLoopback) continue
+            val addrs = intf.inetAddresses
+            while (addrs.hasMoreElements()) {
+                val addr = addrs.nextElement()
+                if (!addr.isLoopbackAddress && addr is Inet4Address) {
+                    return addr.hostAddress
+                }
+            }
+        }
+        null
+    }.getOrNull()
+}
+
+@Composable
+private fun rememberNetworkConnected(context: Context): Boolean {
+    val cm = remember(context) {
+        runCatching {
+            context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        }.getOrNull()
+    }
+    var connected by remember(cm) {
+        mutableStateOf(
+            runCatching {
+                val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
+                caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+            }.getOrDefault(true)
+        )
+    }
+
+    DisposableEffect(cm) {
+        if (cm == null) {
+            onDispose { }
+        } else {
+            val cb = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    connected = true
+                }
+
+                override fun onLost(network: Network) {
+                    connected = false
+                }
+            }
+            val registered = runCatching {
+                cm.registerDefaultNetworkCallback(cb)
+                true
+            }.getOrDefault(false)
+            onDispose {
+                if (registered) runCatching { cm.unregisterNetworkCallback(cb) }
+            }
+        }
+    }
+    return connected
 }
