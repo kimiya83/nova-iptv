@@ -66,6 +66,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.novaiptv.app.R
+import com.novaiptv.app.data.ChannelEditsStore
+import com.novaiptv.app.data.user.UserDataRepository
+import java.io.File
 import com.novaiptv.app.data.playlist.Playlist
 import com.novaiptv.app.data.playlist.PlaylistRepository
 import com.novaiptv.app.data.playlist.PlaylistType
@@ -83,6 +86,7 @@ private val NeonCyanAccent = Color(0xFF00D2EC)
 @Composable
 fun PlaylistsScreen(
     playlistRepository: PlaylistRepository,
+    userDataRepository: UserDataRepository,
     onBackClick: () -> Unit,
     onAddClick: () -> Unit,
     onPlaylistActivated: (Playlist) -> Unit,
@@ -118,6 +122,9 @@ fun PlaylistsScreen(
         onDeleteConfirm = { playlist ->
             coroutineScope.launch {
                 playlistRepository.delete(playlist.id)
+                userDataRepository.removePlaylistData(playlist.id)
+                ChannelEditsStore.of(context).delete(playlist.id)
+                File(context.cacheDir, "epg_${playlist.id}.json").delete()
                 Toast.makeText(
                     context,
                     context.getString(R.string.playlist_deleted),

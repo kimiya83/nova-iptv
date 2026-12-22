@@ -30,6 +30,12 @@ class M3uParserTest {
     }
 
     @Test
+    fun keepsCommaInChannelName() {
+        val result = M3uParser.parse("#EXTINF:-1 group-title=\"News\",News, Sport HD\nhttp://h/1")
+        assertEquals("News, Sport HD", result[0].name)
+    }
+
+    @Test
     fun handlesBomAndExtGrp() {
         val text = "\uFEFF#EXTM3U\n#EXTINF:-1,Two\n#EXTGRP:Movies\nhttp://h/2"
         val result = M3uParser.parse(text)

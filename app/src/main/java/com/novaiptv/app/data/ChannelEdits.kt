@@ -88,6 +88,12 @@ class ChannelEditsStore private constructor(context: Context) {
         return previous
     }
 
+    @Synchronized
+    fun delete(playlistId: String) {
+        cache.remove(playlistId)
+        io.execute { fileFor(playlistId).delete() }
+    }
+
     private fun fileFor(playlistId: String): File {
         val safe = playlistId.filter { it.isLetterOrDigit() || it == '-' || it == '_' }
         return File(dir, "channel_edits_$safe.json")

@@ -174,7 +174,7 @@ class MainActivity : AppCompatActivity() {
             ) {
                 NovaIptvTheme {
                     val crash = crashText
-                    if (crash != null) {
+                    if (crash != null && BuildConfig.DEBUG) {
                         CrashScreen(
                             text = crash,
                             onDismiss = {
@@ -328,6 +328,7 @@ class MainActivity : AppCompatActivity() {
                             Screen.PLAYLISTS -> {
                                 PlaylistsScreen(
                                     playlistRepository = playlistRepository,
+                                    userDataRepository = userDataRepository,
                                     onBackClick = { currentScreen = Screen.HOME },
                                     onAddClick = {
                                         addPlaylistReturnScreen = Screen.PLAYLISTS

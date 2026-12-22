@@ -2,6 +2,7 @@ package com.novaiptv.app.data.user
 
 import android.content.Context
 import com.novaiptv.app.data.Channel
+import com.novaiptv.app.data.SecretStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -112,6 +113,17 @@ class UserDataRepository(context: Context) {
         }
     }
 
+    suspend fun removePlaylistData(playlistId: String) = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            ensureLoadedLocked()
+            val nextFavorites = _favorites.value.filterNot { it.playlistId == playlistId }
+            val nextHistory = _history.value.filterNot { it.playlistId == playlistId }
+            writeStateToDisk(nextFavorites, nextHistory)
+            _favorites.value = nextFavorites
+            _history.value = nextHistory
+        }
+    }
+
     fun isFavorite(playlistId: String, url: String): Boolean {
         return _favorites.value.any { it.playlistId == playlistId && it.url == url }
     }
@@ -146,7 +158,10 @@ class UserDataRepository(context: Context) {
                 .distinctBy { it.playlistId to it.url }
                 .take(MAX_HISTORY)
             favoritesList to historyList
-        }.getOrDefault(emptyList<SavedChannel>() to emptyList())
+        }.getOrElse {
+            backup(file)
+            emptyList<SavedChannel>() to emptyList()
+        }
     }
 
     private fun parseChannelArray(array: JSONArray?): List<SavedChannel> {
@@ -154,8 +169,12 @@ class UserDataRepository(context: Context) {
         return buildList(array.length()) {
             for (i in 0 until array.length()) {
                 val obj = array.optJSONObject(i) ?: continue
-                val url = obj.optString("url")
-                if (url.isBlank()) continue
+                val stored = obj.optString("url")
+                val url = SecretStore.decrypt(stored)
+                if (url.isBlank()) {
+                    if (stored.isNotEmpty()) backup(File(appContext.noBackupFilesDir, FILE_NAME))
+                    continue
+                }
                 add(
                     SavedChannel(
                         playlistId = obj.optString("playlistId"),
@@ -166,6 +185,12 @@ class UserDataRepository(context: Context) {
                     )
                 )
             }
+        }
+    }
+
+    private fun backup(file: File) {
+        runCatching {
+            file.copyTo(File(file.parent, "${file.name}.corrupt-${System.currentTimeMillis()}"))
         }
     }
 
@@ -209,7 +234,7 @@ class UserDataRepository(context: Context) {
                     JSONObject().apply {
                         put("playlistId", item.playlistId)
                         put("name", item.name)
-                        put("url", item.url)
+                        put("url", SecretStore.encrypt(item.url))
                         put("group", item.group)
                         put("savedAt", item.savedAt)
                     }

@@ -2,6 +2,7 @@ package com.novaiptv.app.data.playlist
 
 import android.content.Context
 import android.net.Uri
+import com.novaiptv.app.data.SecretStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -174,16 +175,23 @@ class PlaylistRepository(context: Context) {
                     val type = runCatching {
                         PlaylistType.valueOf(obj.optString("type", PlaylistType.M3U.name))
                     }.getOrDefault(PlaylistType.M3U)
+                    fun secret(key: String): String {
+                        val stored = obj.optString(key)
+                        val plain = SecretStore.decrypt(stored)
+                        // رمزگشایی ناموفق: پیش از بازنویسی، از فایل نسخهٔ پشتیبان بگیر.
+                        if (stored.isNotEmpty() && plain.isEmpty()) backup(file)
+                        return plain
+                    }
                     add(
                         Playlist(
                             id = id,
                             name = obj.optString("name"),
                             type = type,
-                            m3uUrl = obj.optString("m3uUrl"),
+                            m3uUrl = secret("m3uUrl"),
                             serverUrl = obj.optString("serverUrl"),
                             username = obj.optString("username"),
-                            password = obj.optString("password"),
-                            epgUrl = obj.optString("epgUrl"),
+                            password = secret("password"),
+                            epgUrl = secret("epgUrl"),
                             createdAt = obj.optLong("createdAt", 0L),
                             lastUsedAt = obj.optLong("lastUsedAt", 0L)
                         )
@@ -191,7 +199,16 @@ class PlaylistRepository(context: Context) {
                 }
             }
             list to active
-        }.getOrDefault(emptyList<Playlist>() to null)
+        }.getOrElse {
+            backup(file)
+            emptyList<Playlist>() to null
+        }
+    }
+
+    private fun backup(file: File) {
+        runCatching {
+            file.copyTo(File(file.parent, "${file.name}.corrupt-${System.currentTimeMillis()}"))
+        }
     }
 
     private fun writeStateToDisk(list: List<Playlist>, activeId: String?) {
@@ -215,11 +232,11 @@ class PlaylistRepository(context: Context) {
                         put("id", item.id)
                         put("name", item.name)
                         put("type", item.type.name)
-                        put("m3uUrl", item.m3uUrl)
+                        put("m3uUrl", SecretStore.encrypt(item.m3uUrl))
                         put("serverUrl", item.serverUrl)
                         put("username", item.username)
-                        put("password", item.password)
-                        put("epgUrl", item.epgUrl)
+                        put("password", SecretStore.encrypt(item.password))
+                        put("epgUrl", SecretStore.encrypt(item.epgUrl))
                         put("createdAt", item.createdAt)
                         put("lastUsedAt", item.lastUsedAt)
                     }

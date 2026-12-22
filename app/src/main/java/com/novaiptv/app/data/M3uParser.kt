@@ -114,19 +114,18 @@ object M3uParser {
         )
     }
 
-    /** آخرین ویرگول خارج از کوتیشن را برای جدا کردن ویژگی‌ها از نام کانال پیدا می‌کند. */
+    /** اولین ویرگول خارج از کوتیشن را برای جدا کردن ویژگی‌ها از نام کانال پیدا می‌کند. */
     private fun findMetadataSeparatorComma(line: String): Int {
         var inDoubleQuotes = false
         var inSingleQuotes = false
-        var lastComma = -1
 
         for (i in line.indices) {
             when (val ch = line[i]) {
                 '"' -> if (!inSingleQuotes) inDoubleQuotes = !inDoubleQuotes
                 '\'' -> if (!inDoubleQuotes) inSingleQuotes = !inSingleQuotes
-                ',' -> if (!inDoubleQuotes && !inSingleQuotes) lastComma = i
+                ',' -> if (!inDoubleQuotes && !inSingleQuotes) return i
             }
         }
-        return lastComma
+        return -1
     }
 }
