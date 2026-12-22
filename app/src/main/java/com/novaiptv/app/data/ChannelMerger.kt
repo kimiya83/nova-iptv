@@ -64,6 +64,15 @@ object ChannelMerger {
 
     private class Parsed(val channel: Channel, val rank: Int, val label: String)
 
+    @Volatile
+    private var lastMerge: Pair<List<Channel>, List<Channel>>? = null
+
+    /** Reuses the last result when the same list instance is passed again (e.g. reopening the screen). */
+    fun mergeCached(channels: List<Channel>): List<Channel> {
+        lastMerge?.let { (input, output) -> if (input === channels) return output }
+        return merge(channels).also { lastMerge = channels to it }
+    }
+
     fun merge(channels: List<Channel>): List<Channel> {
         if (channels.size < 2) return channels
 
