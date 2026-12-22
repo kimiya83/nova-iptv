@@ -2,52 +2,71 @@ package com.novaiptv.app.player
 
 import android.content.Context
 
-/** خودکار: با بهترین کیفیت شروع و در صورت لگ پله‌پله پایین می‌آید. دستی: همان کیفیتی که کاربر انتخاب کرده. */
+/**
+ * رفتار کانال‌هایی که چند کیفیت دارند:
+ * ASK  = در یک ردیف ادغام می‌شوند و با کلیک، کادر انتخاب کیفیت باز می‌شود.
+ * AUTO = در یک ردیف ادغام می‌شوند و پخش با بهترین کیفیت شروع می‌شود؛ اگر نشد یا لگ داشت، کیفیت پایین‌تر.
+ * OFF  = ادغام نمی‌شوند؛ هر کیفیت یک ردیف جدا، مثل قبل.
+ */
+enum class MultiQualityMode { ASK, AUTO, OFF }
+
+/** وضعیت داخل پلیر: خودکار (پله‌پله پایین می‌آید) یا ثابت روی کیفیتی که کاربر انتخاب کرده. */
 enum class QualityMode { AUTO, MANUAL }
 
 object QualityPrefs {
     private const val PREFS = "nova_quality_prefs"
-    private const val KEY_MODE = "mode"
-    private const val KEY_MERGE = "merge_channels"
+    private const val KEY_MULTI = "multi_quality_mode"
     private const val REMEMBER_PREFIX = "q|"
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    fun mode(context: Context): QualityMode = try {
-        if (prefs(context).getString(KEY_MODE, null) == QualityMode.MANUAL.name) {
-            QualityMode.MANUAL
-        } else {
-            QualityMode.AUTO
+    fun multiMode(context: Context): MultiQualityMode = try {
+        when (prefs(context).getString(KEY_MULTI, null)) {
+            MultiQualityMode.ASK.name -> MultiQualityMode.ASK
+            MultiQualityMode.OFF.name -> MultiQualityMode.OFF
+            else -> MultiQualityMode.AUTO
         }
     } catch (e: Exception) {
-        QualityMode.AUTO
+        MultiQualityMode.AUTO
     }
 
-    fun setMode(context: Context, mode: QualityMode) {
+    fun setMultiMode(context: Context, mode: MultiQualityMode) {
         try {
-            prefs(context).edit().putString(KEY_MODE, mode.name).apply()
+            prefs(context).edit().putString(KEY_MULTI, mode.name).apply()
         } catch (e: Exception) {
             // ignore
         }
     }
 
-    /** ادغام کانال‌های چندکیفیتی در لیست؛ پیش‌فرض روشن. */
-    fun mergeEnabled(context: Context): Boolean = try {
-        prefs(context).getBoolean(KEY_MERGE, true)
-    } catch (e: Exception) {
-        true
+    fun next(mode: MultiQualityMode): MultiQualityMode = when (mode) {
+        MultiQualityMode.ASK -> MultiQualityMode.AUTO
+        MultiQualityMode.AUTO -> MultiQualityMode.OFF
+        MultiQualityMode.OFF -> MultiQualityMode.ASK
     }
 
-    fun setMergeEnabled(context: Context, enabled: Boolean) {
-        try {
-            prefs(context).edit().putBoolean(KEY_MERGE, enabled).apply()
-        } catch (e: Exception) {
-            // ignore
-        }
+    fun title(mode: MultiQualityMode): String = when (mode) {
+        MultiQualityMode.ASK -> "ادغام + انتخاب کیفیت"
+        MultiQualityMode.AUTO -> "ادغام + خودکار"
+        MultiQualityMode.OFF -> "بدون ادغام"
     }
 
-    /** آخرین کیفیتی که کاربر برای این کانال انتخاب کرده (در حالت دستی). */
+    fun description(mode: MultiQualityMode): String = when (mode) {
+        MultiQualityMode.ASK ->
+            "کانال‌های هم‌نام در یک ردیف با «2 Quality» می‌آیند و با کلیک، کادر انتخاب کیفیت باز می‌شود"
+        MultiQualityMode.AUTO ->
+            "در یک ردیف می‌آیند و پخش با بهترین کیفیت شروع می‌شود؛ اگر نشد یا لگ داشت، کیفیت پایین‌تر"
+        MultiQualityMode.OFF ->
+            "هر کیفیت یک ردیف جدا است، مثل قبل"
+    }
+
+    /** وضعیت اولیهٔ پلیر: در حالت «انتخاب کیفیت» ثابت، وگرنه خودکار. */
+    fun mode(context: Context): QualityMode =
+        if (multiMode(context) == MultiQualityMode.ASK) QualityMode.MANUAL else QualityMode.AUTO
+
+    fun mergeEnabled(context: Context): Boolean = multiMode(context) != MultiQualityMode.OFF
+
+    /** آخرین کیفیتی که کاربر برای این کانال انتخاب کرده. */
     fun rememberedLabel(context: Context, channelKey: String): String? = try {
         prefs(context).getString(REMEMBER_PREFIX + channelKey, null)
     } catch (e: Exception) {

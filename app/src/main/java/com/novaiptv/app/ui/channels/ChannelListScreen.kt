@@ -128,11 +128,14 @@ import com.novaiptv.app.localization.LocaleFormatter
 import com.novaiptv.app.player.ExoCallbacks
 import com.novaiptv.app.player.ExoEngine
 import com.novaiptv.app.player.PlayError
+import com.novaiptv.app.player.MultiQualityMode
 import com.novaiptv.app.player.PlayerSettings
 import com.novaiptv.app.player.QualityPrefs
 import com.novaiptv.app.player.SpeedRating
 import com.novaiptv.app.ui.components.ChoiceOption
 import com.novaiptv.app.ui.components.NovaChoiceDialog
+import com.novaiptv.app.ui.components.NovaQualityPickerDialog
+import com.novaiptv.app.ui.components.QualityChoice
 import com.novaiptv.app.ui.components.NovaPillButton
 import com.novaiptv.app.ui.components.engineOptions
 import com.novaiptv.app.ui.components.longOkPress
@@ -292,7 +295,8 @@ fun ChannelListScreen(
 
     val actionFocus = remember { FocusRequester() }
     val selectedCategoryFocus = remember { FocusRequester() }
-    val mergeOn = remember { QualityPrefs.mergeEnabled(context) }
+    val multiMode = remember { QualityPrefs.multiMode(context) }
+    var qualityPickerFor by remember { mutableStateOf<Int?>(null) }
     val categoryListState = rememberLazyListState()
     val channelListState = rememberLazyListState(initialFirstVisibleItemIndex = ListMemory.index)
     val resumeFocus = remember { FocusRequester() }
@@ -393,7 +397,7 @@ fun ChannelListScreen(
                 }
                 uiState = ChannelListUiState.Loaded(
                     playlist = targetPlaylist,
-                    channels = if (mergeOn) ChannelMerger.merge(result.channels) else result.channels,
+                    channels = if (multiMode != MultiQualityMode.OFF) ChannelMerger.merge(result.channels) else result.channels,
                     groups = groups
                 )
                 coroutineScope.launch {
@@ -489,6 +493,42 @@ fun ChannelListScreen(
         }
     }
     BackHandler(enabled = showChannels) { goToCategories() }
+
+    // کلیک روی کانال: در حالت «انتخاب کیفیت» و چندکیفیتی، اول کادرهای کیفیت باز می‌شوند
+    val openChannel: (Int) -> Unit = { index ->
+        val ch = filteredChannels.getOrNull(index)
+        if (ch != null) {
+            if (multiMode == MultiQualityMode.ASK && ch.variants.size > 1) {
+                qualityPickerFor = index
+            } else {
+                onChannelClick(filteredChannels, index)
+            }
+        }
+    }
+
+    val pickerIndex = qualityPickerFor
+    val pickerChannel = pickerIndex?.let { filteredChannels.getOrNull(it) }
+    if (pickerIndex != null && pickerChannel != null) {
+        val pickerKey = "${pickerChannel.group}|${pickerChannel.name}"
+        val rememberedLabel = QualityPrefs.rememberedLabel(context, pickerKey)
+        NovaQualityPickerDialog(
+            title = pickerChannel.name,
+            choices = pickerChannel.variants.map { v ->
+                QualityChoice(
+                    label = v.label,
+                    hint = qualityHintFor(v.rank),
+                    selected = v.label == rememberedLabel
+                )
+            },
+            initialIndex = pickerChannel.variants.indexOfFirst { it.label == rememberedLabel }.coerceAtLeast(0),
+            onPick = { i ->
+                QualityPrefs.remember(context, pickerKey, pickerChannel.variants[i].label)
+                qualityPickerFor = null
+                onChannelClick(filteredChannels, pickerIndex)
+            },
+            onDismiss = { qualityPickerFor = null }
+        )
+    }
 
     val previewChannel = filteredChannels.getOrNull(focusedChannelIndex)
     val previewNowNext = remember(previewChannel, epgState, nowMs) {
@@ -708,7 +748,7 @@ fun ChannelListScreen(
                                                 isSelected = isSelected,
                                                 isFavorite = isFav,
                                                 onFocus = { focusedChannelIndex = index },
-                                                onClick = { onChannelClick(filteredChannels, index) },
+                                                onClick = { openChannel(index) },
                                                 onToggleFavorite = {
                                                     coroutineScope.launch {
                                                         val added = if (isFav && channel.variants.isNotEmpty()) {
@@ -750,10 +790,7 @@ fun ChannelListScreen(
                                 isPersian = isPersian,
                                 onOpenFullscreen = {
                                     if (filteredChannels.isNotEmpty()) {
-                                        onChannelClick(
-                                            filteredChannels,
-                                            focusedChannelIndex.coerceIn(0, filteredChannels.lastIndex)
-                                        )
+                                        openChannel(focusedChannelIndex.coerceIn(0, filteredChannels.lastIndex))
                                     }
                                 },
                                 modifier = Modifier
@@ -1131,18 +1168,28 @@ private fun NeonChannelRow(
 
         Spacer(modifier = Modifier.width(14.dp))
 
-        Text(
-            text = channel.name,
-            style = MaterialTheme.typography.titleMedium.copy(
-                fontWeight = if (highlighted) FontWeight.Bold else FontWeight.Medium,
-                fontSize = 16.sp,
-                textDirection = TextDirection.Content
-            ),
-            color = Color.White,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = channel.name,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = if (highlighted) FontWeight.Bold else FontWeight.Medium,
+                    fontSize = 16.sp,
+                    textDirection = TextDirection.Content
+                ),
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (channel.variants.size > 1) {
+                Text(
+                    text = "${channel.variants.size} Quality",
+                    color = if (highlighted) NeonCyan else NovaTextSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1
+                )
+            }
+        }
 
         if (qualityTag != null) {
             Spacer(modifier = Modifier.width(8.dp))
@@ -1162,16 +1209,6 @@ private fun NeonChannelRow(
                     fontWeight = FontWeight.Bold
                 )
             }
-        }
-
-        if (channel.variants.size > 1) {
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = "×${channel.variants.size}",
-                color = if (highlighted) NeonCyan else NeonCyanSoft,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold
-            )
         }
 
         if (isFavorite || highlighted) {
@@ -1639,6 +1676,13 @@ private fun BottomStatusFooter(
             )
         }
     }
+}
+
+private fun qualityHintFor(rank: Int): String = when (rank) {
+    4 -> "Ultra HD · 2160p"
+    3 -> "Full HD · 1080p"
+    2 -> "HD · 720p"
+    else -> "SD"
 }
 
 private fun Channel.isIn(urls: Collection<String>): Boolean =

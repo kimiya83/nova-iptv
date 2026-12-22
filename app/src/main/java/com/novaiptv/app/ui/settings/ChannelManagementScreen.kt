@@ -480,7 +480,7 @@ private fun ManageMenu(
 ) {
     val first = remember { FocusRequester() }
     val context = LocalContext.current
-    var mergeOn by remember { mutableStateOf(QualityPrefs.mergeEnabled(context)) }
+    var multiMode by remember { mutableStateOf(QualityPrefs.multiMode(context)) }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
 
     Column(
@@ -522,11 +522,11 @@ private fun ManageMenu(
         )
         MenuCard(
             icon = Icons.Filled.Tv,
-            title = "ادغام کانال‌های چندکیفیتی",
-            subtitle = if (mergeOn) "روشن · FHD و HD و SD یک کانال در یک ردیف" else "خاموش · هر کیفیت یک ردیف جدا",
+            title = "کانال‌های چندکیفیتی",
+            subtitle = QualityPrefs.title(multiMode),
             onClick = {
-                mergeOn = !mergeOn
-                QualityPrefs.setMergeEnabled(context, mergeOn)
+                multiMode = QualityPrefs.next(multiMode)
+                QualityPrefs.setMultiMode(context, multiMode)
             },
         )
         MenuCard(

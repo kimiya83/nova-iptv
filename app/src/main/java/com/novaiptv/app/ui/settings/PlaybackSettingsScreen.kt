@@ -47,7 +47,6 @@ import com.novaiptv.app.player.ExoEngine
 import com.novaiptv.app.player.PlayerBackend
 import com.novaiptv.app.player.PlayerPrefs
 import com.novaiptv.app.player.PlayerSettings
-import com.novaiptv.app.player.QualityMode
 import com.novaiptv.app.player.QualityPrefs
 import com.novaiptv.app.player.VlcEngine
 import com.novaiptv.app.ui.components.novaFocusSurface
@@ -71,7 +70,7 @@ fun PlaybackSettingsScreen() {
     var buffer by remember { mutableStateOf(PlayerSettings.bufferProfile(context)) }
     var retries by remember { mutableStateOf(PlayerSettings.retryCount(context)) }
     var previewMuted by remember { mutableStateOf(PlayerSettings.previewMuted(context)) }
-    var qualityMode by remember { mutableStateOf(QualityPrefs.mode(context)) }
+    var multiMode by remember { mutableStateOf(QualityPrefs.multiMode(context)) }
     var speedOn by remember { mutableStateOf(PlayerSettings.speedIndicator(context)) }
 
     val backends = remember { PlayerBackend.values().toList() }
@@ -162,14 +161,14 @@ fun PlaybackSettingsScreen() {
             },
         )
 
-        // 4) Quality mode (auto / manual)
+        // 4) Multi-quality channels: merge + ask / merge + auto / no merging
         OptionRow(
-            title = "کیفیت پخش  Quality",
-            subtitle = "خودکار: با بهترین کیفیت شروع می‌شود و در صورت لگ یک پله پایین می‌آید. دستی: کیفیتی که انتخاب کنی ثابت می‌ماند",
-            value = if (qualityMode == QualityMode.AUTO) "خودکار" else "دستی",
+            title = "کانال‌های چندکیفیتی  Multi-quality",
+            subtitle = QualityPrefs.description(multiMode),
+            value = QualityPrefs.title(multiMode),
             onChange = {
-                qualityMode = if (qualityMode == QualityMode.AUTO) QualityMode.MANUAL else QualityMode.AUTO
-                QualityPrefs.setMode(context, qualityMode)
+                multiMode = QualityPrefs.next(multiMode)
+                QualityPrefs.setMultiMode(context, multiMode)
             },
         )
 

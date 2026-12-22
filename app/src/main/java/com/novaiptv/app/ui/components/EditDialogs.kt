@@ -6,6 +6,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -153,6 +155,87 @@ class ChoiceOption(
     val label: String,
     val onSelect: () -> Unit,
 )
+
+/** یک کادر در پنجرهٔ انتخاب کیفیت. */
+data class QualityChoice(val label: String, val hint: String, val selected: Boolean)
+
+/** کادرهای کنار هم برای انتخاب کیفیت؛ چپ و راست بین کادرها می‌رود و Back می‌بندد. */
+@Composable
+fun NovaQualityPickerDialog(
+    title: String,
+    choices: List<QualityChoice>,
+    initialIndex: Int,
+    onPick: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Column(
+            modifier = Modifier
+                .width((choices.size * 170 + 40).coerceIn(420, 820).dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(DialogBg)
+                .border(1.dp, RowBorder, RoundedCornerShape(20.dp))
+                .padding(20.dp),
+        ) {
+            Text(
+                title,
+                color = Color.White,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text("کیفیت پخش  Quality", color = TextSoft, fontSize = 14.sp)
+            Spacer(Modifier.height(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                choices.forEachIndexed { index, choice ->
+                    val requester = remember { FocusRequester() }
+                    val interactionSource = remember { MutableInteractionSource() }
+                    if (index == initialIndex) {
+                        LaunchedEffect(Unit) { runCatching { requester.requestFocus() } }
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(112.dp)
+                            .focusRequester(requester)
+                            .novaFocusSurface(
+                                interactionSource = interactionSource,
+                                shape = RoundedCornerShape(14.dp),
+                                unfocusedContainerColor = RowNormal,
+                                unfocusedBorderColor = RowBorder,
+                                onClick = { onPick(index) },
+                            )
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            choice.label,
+                            color = Color.White,
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(choice.hint, color = TextSoft, fontSize = 13.sp, maxLines = 1)
+                        if (choice.selected) {
+                            Spacer(Modifier.height(2.dp))
+                            Text("✓", color = Color.White, fontSize = 14.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 /** پنجره‌ی انتخاب با فوکوس ریموت؛ دکمه چپ/راست چند ردیف می‌پرد و Back آن را می‌بندد. */
 @Composable

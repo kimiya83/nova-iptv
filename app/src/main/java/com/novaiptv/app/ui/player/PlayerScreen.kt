@@ -121,6 +121,7 @@ import com.novaiptv.app.player.PlayerBackend
 import com.novaiptv.app.player.PlayerDiagnostics
 import com.novaiptv.app.player.PlayerPrefs
 import com.novaiptv.app.player.PlayerSettings
+import com.novaiptv.app.player.MultiQualityMode
 import com.novaiptv.app.player.QualityMode
 import com.novaiptv.app.player.QualityPrefs
 import com.novaiptv.app.player.SpeedRating
@@ -199,6 +200,7 @@ fun PlayerScreen(
     var channelIndex by remember {
         mutableIntStateOf(startIndex.coerceIn(0, maxOf(channels.size - 1, 0)))
     }
+    val multiMode = remember { QualityPrefs.multiMode(context) }
     var qualityMode by remember { mutableStateOf(QualityPrefs.mode(context)) }
     val speedOn = remember { PlayerSettings.speedIndicator(context) }
     val stallTimes = remember { mutableListOf<Long>() }
@@ -262,12 +264,14 @@ fun PlayerScreen(
 
     /** انتخاب دستی کیفیت: حالت دستی روشن می‌شود و انتخاب برای همین کانال یادآوری می‌شود. */
     fun pinQuality(idx: Int) {
+        // فقط برای همین بار تماشا: خودکار متوقف می‌شود. در حالت «انتخاب کیفیت» برای دفعهٔ بعد هم یادآوری می‌شود.
         qualityMode = QualityMode.MANUAL
-        QualityPrefs.setMode(context, QualityMode.MANUAL)
         val ch = channels.getOrNull(channelIndex)
         val src = ch?.sources?.getOrNull(idx)
         if (src != null) {
-            QualityPrefs.remember(context, qualityKey(ch), src.label)
+            if (multiMode == MultiQualityMode.ASK) {
+                QualityPrefs.remember(context, qualityKey(ch), src.label)
+            }
             Toast.makeText(context, src.label, Toast.LENGTH_SHORT).show()
         }
         stallTimes.clear()
@@ -277,6 +281,7 @@ fun PlayerScreen(
         if (channels.size < 2) return
         val nextIndex = (channelIndex + step + channels.size) % channels.size
         channelIndex = nextIndex
+        if (multiMode == MultiQualityMode.AUTO) qualityMode = QualityMode.AUTO
         sourceIndex = initialSourceIndex(context, channels.getOrNull(nextIndex), qualityMode)
         stallTimes.clear()
         failedCount = 0
@@ -888,7 +893,6 @@ fun PlayerScreen(
                     (if (isAuto) "✓ " else "") + (if (isPersian) "خودکار" else "Auto")
                 ) {
                     qualityMode = QualityMode.AUTO
-                    QualityPrefs.setMode(context, QualityMode.AUTO)
                     stallTimes.clear()
                     pokeHud()
                 }
@@ -913,7 +917,7 @@ fun PlayerScreen(
                         pinQuality(idx)
                     }
                 }
-                listOf(autoRow) + rows
+                if (multiMode == MultiQualityMode.AUTO) listOf(autoRow) + rows else rows
             } else {
                 val shown = if (resolutionLabel.isNotEmpty()) {
                     "$resolutionLabel (${backend.label})"
