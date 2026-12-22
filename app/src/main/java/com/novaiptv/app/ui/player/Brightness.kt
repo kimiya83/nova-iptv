@@ -60,11 +60,12 @@ class BrightnessState(private val activity: Activity?, val isTv: Boolean) {
 
     private fun initialLevel(): Float {
         sessionLevel?.let { return it }
-        if (isTv || activity == null) return 1f
-        val window = activity.window.attributes.screenBrightness
+        if (isTv) return 1f
+        val host = activity ?: return 1f
+        val window = host.window.attributes.screenBrightness
         if (window >= 0f) return window
         return runCatching {
-            Settings.System.getInt(activity.contentResolver, Settings.System.SCREEN_BRIGHTNESS) / 255f
+            Settings.System.getInt(host.contentResolver, Settings.System.SCREEN_BRIGHTNESS) / 255f
         }.getOrDefault(0.5f).coerceIn(MIN_LEVEL, 1f)
     }
 
