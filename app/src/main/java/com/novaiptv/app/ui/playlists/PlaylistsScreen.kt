@@ -68,6 +68,7 @@ import androidx.compose.ui.window.Dialog
 import com.novaiptv.app.R
 import com.novaiptv.app.data.ChannelEditsStore
 import com.novaiptv.app.data.user.UserDataRepository
+import com.novaiptv.app.data.xtream.VodProgressStore
 import java.io.File
 import com.novaiptv.app.data.playlist.Playlist
 import com.novaiptv.app.data.playlist.PlaylistRepository
@@ -124,6 +125,7 @@ fun PlaylistsScreen(
                 playlistRepository.delete(playlist.id)
                 userDataRepository.removePlaylistData(playlist.id)
                 ChannelEditsStore.of(context).delete(playlist.id)
+                VodProgressStore(context).clearPlaylist(playlist.id)
                 File(context.cacheDir, "epg_${playlist.id}.json").delete()
                 Toast.makeText(
                     context,

@@ -63,6 +63,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.Lifecycle
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -1296,6 +1299,24 @@ private fun RightPreviewAndEpgPane(
     var hasPreviewError by remember { mutableStateOf(false) }
     var bitrateMbps by remember { mutableFloatStateOf(0f) }
 
+    // در پس‌زمینه پیش‌نمایش متوقف می‌شود تا استریم ادامه پیدا نکند.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var inForeground by remember { mutableStateOf(true) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                inForeground = false
+                isPlaying = false
+                isBuffering = false
+                ExoEngine.stop()
+            } else if (event == Lifecycle.Event.ON_START) {
+                inForeground = true
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     DisposableEffect(surface) {
         ExoEngine.setSurface(context, surface)
         ExoEngine.setCallbacks(context, object : ExoCallbacks {
@@ -1322,12 +1343,14 @@ private fun RightPreviewAndEpgPane(
             ExoEngine.clearSurface(surface)
             ExoEngine.stop()
             ExoEngine.setVolume(1f)
+            ExoEngine.setAudioFocus(context, true)
         }
     }
 
     val previewVariant = remember(channel) { channel?.let { ChannelMerger.previewVariant(it) } }
     val previewUrl = previewVariant?.url ?: channel?.url
-    LaunchedEffect(previewUrl) {
+    LaunchedEffect(previewUrl, inForeground) {
+        if (!inForeground) return@LaunchedEffect
         val url = previewUrl
         isPlaying = false
         hasPreviewError = false
@@ -1338,6 +1361,7 @@ private fun RightPreviewAndEpgPane(
         isBuffering = true
         delay(450L)
         ExoEngine.setVolume(if (previewMuted) 0f else 1f)
+        ExoEngine.setAudioFocus(context, !previewMuted)
         val started = ExoEngine.play(context, url)
         if (!started) {
             isBuffering = false

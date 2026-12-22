@@ -43,6 +43,20 @@ object ExoEngine {
     // مقادیر بافر و تعداد تلاش مجدد از PlayerSettings خوانده می‌شوند (تنظیمات ← پخش و تصویر).
     private const val MAX_BUFFER_BYTES = 48 * 1024 * 1024  // سقف حافظه بافر، برای محافظت از رم (۱٫۵ گیگ)
 
+    private val audioAttributes: AudioAttributes = AudioAttributes.Builder()
+        .setUsage(C.USAGE_MEDIA)
+        .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+        .build()
+
+    /** پیش‌نمایش بی‌صدا نباید Audio Focus بگیرد، وگرنه صدای برنامه‌های دیگر قطع می‌شود. */
+    fun setAudioFocus(context: Context, enabled: Boolean) {
+        try {
+            player(context).setAudioAttributes(audioAttributes, enabled)
+        } catch (e: Throwable) {
+            // ignore
+        }
+    }
+
     private fun build(context: Context): ExoPlayer {
         val app = context.applicationContext
         val profile = PlayerSettings.bufferProfile(app)
@@ -75,13 +89,7 @@ object ExoEngine {
         return ExoPlayer.Builder(app, renderers)
             .setMediaSourceFactory(mediaSourceFactory)
             .setLoadControl(loadControl)
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(C.USAGE_MEDIA)
-                    .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
-                    .build(),
-                true
-            )
+            .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
             .build()
     }

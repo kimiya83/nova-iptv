@@ -36,6 +36,16 @@ class VodProgressStore(context: Context) {
         }
     }
 
+    fun clearPlaylist(playlistId: String) {
+        try {
+            val editor = prefs.edit()
+            prefs.all.keys.filter { it.startsWith("$playlistId|") }.forEach { editor.remove(it) }
+            editor.apply()
+        } catch (e: Exception) {
+            // ignore
+        }
+    }
+
     private companion object {
         const val MIN_SAVE_MS = 10_000L
     }
