@@ -37,6 +37,8 @@ class ChannelRepository(context: Context) {
     }
 
     private companion object {
+        const val CACHE_TTL_MS = 6 * 60 * 60 * 1000L
+
         const val USER_AGENT = "VLC/3.0.20 LibVLC/3.0.20"
 
         val httpClient: OkHttpClient by lazy {
@@ -80,7 +82,23 @@ class ChannelRepository(context: Context) {
             )
         }
 
-        try {
+        // کش دیسک: اگر تازه باشد مستقیم استفاده می‌شود؛ اگر قدیمی باشد فقط وقتی دانلود شکست بخورد.
+        val disk = if (forceRefresh) null else ChannelDiskCache.read(appContext, playlist.id, url)
+        if (disk != null && System.currentTimeMillis() - disk.savedAt in 0 until CACHE_TTL_MS) {
+            channelCache[cacheKey] = disk.channels
+            return@withContext Result.Success(edited(playlist.id, disk.channels, applyEdits))
+        }
+
+        val result = download(url, playlist.id, cacheKey, applyEdits)
+        if (result is Result.Error && disk != null) {
+            Result.Success(edited(playlist.id, disk.channels, applyEdits))
+        } else {
+            result
+        }
+    }
+
+    private fun download(url: String, playlistId: String, cacheKey: String, applyEdits: Boolean): Result {
+        return try {
             val request = Request.Builder()
                 .url(url)
                 .header("User-Agent", USER_AGENT)
@@ -88,14 +106,14 @@ class ChannelRepository(context: Context) {
 
             httpClient.newCall(request).execute().use { response ->
                 if (response.code != 200) {
-                    return@withContext Result.Error(
+                    return Result.Error(
                         type = ChannelErrorType.HTTP_ERROR,
                         message = appContext.getString(R.string.error_http_code, response.code),
                         httpCode = response.code
                     )
                 }
 
-                val body = response.body ?: return@withContext Result.Error(
+                val body = response.body ?: return Result.Error(
                     type = ChannelErrorType.INVALID_FORMAT,
                     message = appContext.getString(R.string.error_invalid_playlist_format)
                 )
@@ -105,14 +123,15 @@ class ChannelRepository(context: Context) {
                     .use { reader -> M3uParser.parse(reader) }
 
                 if (channels.isEmpty()) {
-                    return@withContext Result.Error(
+                    return Result.Error(
                         type = ChannelErrorType.INVALID_FORMAT,
                         message = appContext.getString(R.string.error_invalid_playlist_format)
                     )
                 }
 
                 channelCache[cacheKey] = channels
-                Result.Success(edited(playlist.id, channels, applyEdits))
+                ChannelDiskCache.write(appContext, playlistId, url, channels)
+                Result.Success(edited(playlistId, channels, applyEdits))
             }
         } catch (e: CancellationException) {
             throw e

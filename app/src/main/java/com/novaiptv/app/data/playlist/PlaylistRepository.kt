@@ -2,6 +2,7 @@ package com.novaiptv.app.data.playlist
 
 import android.content.Context
 import android.net.Uri
+import com.novaiptv.app.data.ChannelDiskCache
 import com.novaiptv.app.data.SecretStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -114,6 +115,7 @@ class PlaylistRepository(context: Context) {
             }
 
             writeStateToDisk(nextList, nextActiveId)
+            ChannelDiskCache.delete(appContext, id)
             _playlists.value = nextList
             _activeId.value = nextActiveId
         }
