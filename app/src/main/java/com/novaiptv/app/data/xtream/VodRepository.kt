@@ -2,6 +2,8 @@ package com.novaiptv.app.data.xtream
 
 import android.content.Context
 import android.net.Uri
+import android.util.JsonReader
+import android.util.JsonToken
 import com.novaiptv.app.R
 import com.novaiptv.app.data.playlist.Playlist
 import com.novaiptv.app.data.playlist.PlaylistType
@@ -14,7 +16,9 @@ import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
+import java.io.EOFException
 import java.io.IOException
+import java.io.Reader
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.util.concurrent.ConcurrentHashMap
@@ -78,22 +82,21 @@ class VodRepository(context: Context) {
     ): VodResult<List<Movie>> {
         val key = "${playlist.id}|vod|$categoryId"
         cachedList<Movie>(key, force)?.let { return VodResult.Success(it) }
-        return when (val r = fetchArray(playlist, "get_vod_streams", mapOf("category_id" to categoryId))) {
+        return when (val r = fetchList(playlist, "get_vod_streams", mapOf("category_id" to categoryId), { o ->
+            val id = o.str("stream_id")
+            if (id.isBlank()) null else Movie(
+                id = id,
+                name = o.str("name").ifBlank { id },
+                poster = o.str("stream_icon"),
+                rating = o.str("rating"),
+                ext = o.str("container_extension").ifBlank { "mp4" },
+                categoryId = o.str("category_id")
+            )
+        })) {
             is VodResult.Error -> r
             is VodResult.Success -> {
-                val list = r.data.objects().mapNotNull { o ->
-                    val id = o.str("stream_id")
-                    if (id.isBlank()) null else Movie(
-                        id = id,
-                        name = o.str("name").ifBlank { id },
-                        poster = o.str("stream_icon"),
-                        rating = o.str("rating"),
-                        ext = o.str("container_extension").ifBlank { "mp4" },
-                        categoryId = o.str("category_id")
-                    )
-                }
-                cache[key] = list
-                VodResult.Success(list)
+                cache[key] = r.data
+                r
             }
         }
     }
@@ -105,24 +108,23 @@ class VodRepository(context: Context) {
     ): VodResult<List<Series>> {
         val key = "${playlist.id}|series|$categoryId"
         cachedList<Series>(key, force)?.let { return VodResult.Success(it) }
-        return when (val r = fetchArray(playlist, "get_series", mapOf("category_id" to categoryId))) {
+        return when (val r = fetchList(playlist, "get_series", mapOf("category_id" to categoryId), { o ->
+            val id = o.str("series_id")
+            if (id.isBlank()) null else Series(
+                id = id,
+                name = o.str("name").ifBlank { id },
+                cover = o.str("cover"),
+                plot = o.str("plot"),
+                genre = o.str("genre"),
+                rating = o.str("rating"),
+                year = yearOf(o.str("releaseDate").ifBlank { o.str("release_date") }),
+                categoryId = o.str("category_id")
+            )
+        })) {
             is VodResult.Error -> r
             is VodResult.Success -> {
-                val list = r.data.objects().mapNotNull { o ->
-                    val id = o.str("series_id")
-                    if (id.isBlank()) null else Series(
-                        id = id,
-                        name = o.str("name").ifBlank { id },
-                        cover = o.str("cover"),
-                        plot = o.str("plot"),
-                        genre = o.str("genre"),
-                        rating = o.str("rating"),
-                        year = yearOf(o.str("releaseDate").ifBlank { o.str("release_date") }),
-                        categoryId = o.str("category_id")
-                    )
-                }
-                cache[key] = list
-                VodResult.Success(list)
+                cache[key] = r.data
+                r
             }
         }
     }
@@ -229,15 +231,14 @@ class VodRepository(context: Context) {
     ): VodResult<List<VodCategory>> {
         val key = "${playlist.id}|$action"
         cachedList<VodCategory>(key, force)?.let { return VodResult.Success(it) }
-        return when (val r = fetchArray(playlist, action, emptyMap())) {
+        return when (val r = fetchList(playlist, action, emptyMap(), { o ->
+            val id = o.str("category_id")
+            if (id.isBlank()) null else VodCategory(id, o.str("category_name").ifBlank { id })
+        })) {
             is VodResult.Error -> r
             is VodResult.Success -> {
-                val list = r.data.objects().mapNotNull { o ->
-                    val id = o.str("category_id")
-                    if (id.isBlank()) null else VodCategory(id, o.str("category_name").ifBlank { id })
-                }
-                cache[key] = list
-                VodResult.Success(list)
+                cache[key] = r.data
+                r
             }
         }
     }
@@ -248,18 +249,42 @@ class VodRepository(context: Context) {
         return cache[key] as? List<T>
     }
 
-    private suspend fun fetchArray(
+    /** آرایه را عنصر به عنصر می‌خواند تا کل پاسخ یک‌جا در حافظه نماند. */
+    private suspend fun <T : Any> fetchList(
         playlist: Playlist,
         action: String,
-        params: Map<String, String>
-    ): VodResult<JSONArray> {
-        return when (val r = fetch(playlist, action, params)) {
-            is VodResult.Error -> r
-            is VodResult.Success -> {
-                val v = r.data
-                if (v is JSONArray) VodResult.Success(v) else invalid()
+        params: Map<String, String>,
+        map: (JSONObject) -> T?
+    ): VodResult<List<T>> = fetch(playlist, action, params) { source ->
+        val json = JsonReader(source)
+        json.isLenient = true
+        val out = ArrayList<T>()
+        json.beginArray()
+        while (json.hasNext()) {
+            if (json.peek() == JsonToken.BEGIN_OBJECT) {
+                map(json.flatObject())?.let { out.add(it) }
+            } else {
+                json.skipValue()
             }
         }
+        json.endArray()
+        VodResult.Success(out)
+    }
+
+    /** فقط مقادیر ساده را نگه می‌دارد؛ فهرست‌ها به مقادیر تو در تو نیاز ندارند. */
+    private fun JsonReader.flatObject(): JSONObject {
+        val result = JSONObject()
+        beginObject()
+        while (hasNext()) {
+            val name = nextName()
+            when (peek()) {
+                JsonToken.STRING, JsonToken.NUMBER -> result.put(name, nextString())
+                JsonToken.BOOLEAN -> result.put(name, nextBoolean())
+                else -> skipValue()
+            }
+        }
+        endObject()
+        return result
     }
 
     private suspend fun fetchObject(
@@ -267,23 +292,21 @@ class VodRepository(context: Context) {
         action: String,
         params: Map<String, String>
     ): VodResult<JSONObject> {
-        return when (val r = fetch(playlist, action, params)) {
-            is VodResult.Error -> r
-            is VodResult.Success -> {
-                val v = r.data
-                if (v is JSONObject) VodResult.Success(v) else invalid()
-            }
+        return fetch(playlist, action, params) { source ->
+            val value = JSONTokener(source.readText()).nextValue()
+            if (value is JSONObject) VodResult.Success(value) else invalid()
         }
     }
 
     private fun invalid(): VodResult.Error =
         VodResult.Error(appContext.getString(R.string.error_invalid_playlist_format))
 
-    private suspend fun fetch(
+    private suspend fun <T> fetch(
         playlist: Playlist,
         action: String,
-        params: Map<String, String>
-    ): VodResult<Any> = withContext(Dispatchers.IO) {
+        params: Map<String, String>,
+        parse: (Reader) -> VodResult<T>
+    ): VodResult<T> = withContext(Dispatchers.IO) {
         if (playlist.type != PlaylistType.XTREAM) return@withContext invalid()
 
         val base = (playlist.serverUrl.trim().trimEnd('/') + "/player_api.php").toHttpUrlOrNull()
@@ -303,14 +326,8 @@ class VodRepository(context: Context) {
                         appContext.getString(R.string.error_http_code, response.code)
                     )
                 }
-                val body = response.body?.string().orEmpty()
-                if (body.isBlank()) return@withContext invalid()
-                val value = JSONTokener(body).nextValue()
-                if (value is JSONArray || value is JSONObject) {
-                    VodResult.Success(value)
-                } else {
-                    invalid()
-                }
+                val body = response.body ?: return@withContext invalid()
+                parse(body.charStream())
             }
         } catch (e: CancellationException) {
             throw e
@@ -318,6 +335,12 @@ class VodRepository(context: Context) {
             VodResult.Error(appContext.getString(R.string.error_timeout))
         } catch (e: UnknownHostException) {
             VodResult.Error(appContext.getString(R.string.error_no_internet_dns))
+        } catch (e: EOFException) {
+            invalid()
+        } catch (e: android.util.MalformedJsonException) {
+            invalid()
+        } catch (e: IllegalStateException) {
+            invalid()
         } catch (e: IOException) {
             VodResult.Error(appContext.getString(R.string.error_no_internet_dns))
         } catch (e: org.json.JSONException) {
@@ -328,10 +351,6 @@ class VodRepository(context: Context) {
     }
 
     // ---------- کمکی‌ها ----------
-
-    private fun JSONArray.objects(): List<JSONObject> = buildList(length()) {
-        for (i in 0 until length()) optJSONObject(i)?.let { add(it) }
-    }
 
     /** مقدار متنی امن؛ null و "null" را خالی می‌کند. */
     private fun JSONObject.str(name: String): String {
