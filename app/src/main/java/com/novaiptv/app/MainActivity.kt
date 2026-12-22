@@ -569,6 +569,9 @@ class MainActivity : AppCompatActivity() {
                                                 items = queue,
                                                 title = { it.channel.name },
                                                 url = { it.channel.url },
+                                                sources = { item ->
+                                                    item.channel.variants.map { PlaySource(it.url, it.label) }
+                                                },
                                                 engine = { item ->
                                                     val edits = editsStore.editsFor(item.playlistId)
                                                     val name = edits.engineByUrl[item.channel.url]
