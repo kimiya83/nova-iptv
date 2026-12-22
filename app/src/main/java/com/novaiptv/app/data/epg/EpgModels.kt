@@ -20,7 +20,8 @@ class EpgData(
     fun forChannel(channel: Channel): List<EpgProgram>? {
         val id = channel.tvgId.trim().lowercase()
         if (id.isNotEmpty()) programs[id]?.let { return it }
-        val mapped = nameToId[normalizeChannelName(channel.name)] ?: return null
+        val names = listOf(channel.name) + channel.variants.map { it.name }
+        val mapped = names.firstNotNullOfOrNull { nameToId[normalizeChannelName(it)] } ?: return null
         return programs[mapped]
     }
 
