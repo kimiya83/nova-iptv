@@ -1,5 +1,6 @@
 package com.novaiptv.app.ui.channels
 
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.SideEffect
@@ -854,8 +855,12 @@ private fun FloatingSidebar(
                 isActive = isActive,
                 onClick = onClick,
                 modifier = (if (idx == 1) Modifier.focusRequester(liveFocus) else Modifier)
-                    .focusProperties {
-                        if (isRtl) left = contentTarget else right = contentTarget
+                    .onPreviewKeyEvent { event ->
+                        val towardContent = if (isRtl) Key.DirectionLeft else Key.DirectionRight
+                        // If the target row is not composed (scrolled off, loading, empty list),
+                        // requestFocus() throws; return false so default focus search handles the key.
+                        event.type == KeyEventType.KeyDown && event.key == towardContent &&
+                            runCatching { contentTarget.requestFocus() }.isSuccess
                     }
             )
         }
