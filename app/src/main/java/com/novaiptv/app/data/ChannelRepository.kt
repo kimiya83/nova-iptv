@@ -5,6 +5,9 @@ import com.novaiptv.app.R
 import com.novaiptv.app.data.playlist.Playlist
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -51,6 +54,9 @@ class ChannelRepository(context: Context) {
 
         // کش موقت حافظه تا با برگشت از پلیر یا تغییر زبان، لیست بزرگ دوباره دانلود نشود.
         val channelCache = ConcurrentHashMap<String, List<Channel>>()
+
+        val refreshing: MutableSet<String> = ConcurrentHashMap.newKeySet()
+        val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }
 
     /** لیست را با ویرایش‌های کاربر (پنهان، حذف، انتقال، ترتیب دسته‌ها) برمی‌گرداند. */
@@ -82,18 +88,28 @@ class ChannelRepository(context: Context) {
             )
         }
 
-        // کش دیسک: اگر تازه باشد مستقیم استفاده می‌شود؛ اگر قدیمی باشد فقط وقتی دانلود شکست بخورد.
+        // کش دیسک فوراً نمایش داده می‌شود؛ اگر قدیمی باشد در پس‌زمینه به‌روز می‌شود.
         val disk = if (forceRefresh) null else ChannelDiskCache.read(appContext, playlist.id, url)
-        if (disk != null && System.currentTimeMillis() - disk.savedAt in 0 until CACHE_TTL_MS) {
+        if (disk != null) {
             channelCache[cacheKey] = disk.channels
+            if (System.currentTimeMillis() - disk.savedAt !in 0 until CACHE_TTL_MS) {
+                refreshInBackground(url, playlist.id, cacheKey)
+            }
             return@withContext Result.Success(edited(playlist.id, disk.channels, applyEdits))
         }
 
-        val result = download(url, playlist.id, cacheKey, applyEdits)
-        if (result is Result.Error && disk != null) {
-            Result.Success(edited(playlist.id, disk.channels, applyEdits))
-        } else {
-            result
+        download(url, playlist.id, cacheKey, applyEdits)
+    }
+
+    private fun refreshInBackground(url: String, playlistId: String, cacheKey: String) {
+        if (!refreshing.add(cacheKey)) return
+        backgroundScope.launch {
+            try {
+                // A failed refresh keeps the cached list.
+                runCatching { download(url, playlistId, cacheKey, applyEdits = false) }
+            } finally {
+                refreshing.remove(cacheKey)
+            }
         }
     }
 
