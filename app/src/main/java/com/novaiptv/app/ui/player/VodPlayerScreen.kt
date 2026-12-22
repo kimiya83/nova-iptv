@@ -416,6 +416,8 @@ fun VodPlayerScreen(
         }
     }
 
+    val brightness = rememberBrightnessState()
+
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Box(
             modifier = Modifier
@@ -457,6 +459,10 @@ fun VodPlayerScreen(
                                 true
                             }
                             Key.DirectionUp, Key.DirectionDown -> {
+                                // روی تلویزیون بالا/پایین نور تصویر را تنظیم می‌کند.
+                                if (brightness.isTv) {
+                                    brightness.adjust(if (e.key == Key.DirectionUp) 0.1f else -0.1f)
+                                }
                                 showControls()
                                 true
                             }
@@ -472,6 +478,7 @@ fun VodPlayerScreen(
                         }
                     }
                 }
+                .brightnessDrag(brightness)
                 .focusRequester(mainFocus)
                 .focusable()
         ) {
@@ -485,6 +492,8 @@ fun VodPlayerScreen(
             } else {
                 VodExoSurface(aspect = videoAspect)
             }
+
+            DimLayer(brightness)
 
             if (buffering && error == null) {
                 CircularProgressIndicator(
@@ -580,6 +589,8 @@ fun VodPlayerScreen(
                     }
                 }
             }
+
+            BrightnessIndicator(brightness)
         }
     }
 }

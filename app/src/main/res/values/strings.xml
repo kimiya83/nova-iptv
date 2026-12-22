@@ -153,4 +153,5 @@
     <string name="sports_tab_schedule">On air &amp; upcoming</string>
     <string name="sports_empty_channels">No sports channels found in this playlist</string>
     <string name="sports_empty_schedule">No sports programs found in the guide</string>
+    <string name="brightness_level">Brightness %1$d%%</string>
 </resources>

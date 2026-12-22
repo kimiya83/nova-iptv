@@ -640,6 +640,7 @@ fun PlayerScreen(
         epgLine(channelIndex)
     }
     val favState = isFavorite(channelIndex)
+    val brightness = rememberBrightnessState()
 
     Box(
         modifier = Modifier
@@ -687,6 +688,7 @@ fun PlayerScreen(
                     }
                 }
             }
+            .brightnessDrag(brightness)
             .focusRequester(mainFocus)
             .focusable()
             .clickable(
@@ -712,6 +714,8 @@ fun PlayerScreen(
                 ExoSurface(aspect = videoAspect)
             }
         }
+
+        DimLayer(brightness)
 
         CompositionLocalProvider(LocalLayoutDirection provides appLayoutDirection) {
             AnimatedVisibility(
@@ -837,6 +841,8 @@ fun PlayerScreen(
                 }
             }
         }
+
+        BrightnessIndicator(brightness)
     }
 
     when (activeDialog) {
@@ -934,12 +940,18 @@ fun PlayerScreen(
         }
 
         PlayerDialog.ENGINE -> {
-            val options = PlayerBackend.values().map { option ->
+            val engines = PlayerBackend.values().map { option ->
                 val prefix = if (option == backend) "✓ " else ""
                 ChoiceOption("$prefix${engineLabel(option)}") {
                     selectBackend(option)
                 }
             }
+            val levels = listOf(100, 75, 50, 30).map { percent ->
+                ChoiceOption(context.getString(R.string.brightness_level, percent)) {
+                    brightness.set(percent / 100f)
+                }
+            }
+            val options = engines + levels
             NovaChoiceDialog(
                 title = stringResource(R.string.settings_player_engine_dialog_title),
                 options = options,
