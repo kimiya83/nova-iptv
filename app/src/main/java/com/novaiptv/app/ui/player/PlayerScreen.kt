@@ -120,6 +120,9 @@ import com.novaiptv.app.player.PlaySource
 import com.novaiptv.app.player.PlayerBackend
 import com.novaiptv.app.player.PlayerDiagnostics
 import com.novaiptv.app.player.PlayerPrefs
+import com.novaiptv.app.player.PlayerSettings
+import com.novaiptv.app.player.QualityMode
+import com.novaiptv.app.player.QualityPrefs
 import com.novaiptv.app.player.SpeedRating
 import com.novaiptv.app.player.VlcEngine
 import com.novaiptv.app.ui.components.ChoiceOption
@@ -196,7 +199,18 @@ fun PlayerScreen(
     var channelIndex by remember {
         mutableIntStateOf(startIndex.coerceIn(0, maxOf(channels.size - 1, 0)))
     }
-    var sourceIndex by remember { mutableIntStateOf(0) }
+    var qualityMode by remember { mutableStateOf(QualityPrefs.mode(context)) }
+    val speedOn = remember { PlayerSettings.speedIndicator(context) }
+    val stallTimes = remember { mutableListOf<Long>() }
+    var sourceIndex by remember {
+        mutableIntStateOf(
+            initialSourceIndex(
+                context,
+                channels.getOrNull(startIndex.coerceIn(0, maxOf(channels.size - 1, 0))),
+                qualityMode
+            )
+        )
+    }
     var buffering by remember { mutableIntStateOf(100) }
     var percentKnown by remember { mutableStateOf(true) }
     var failedCount by remember { mutableIntStateOf(0) }
@@ -246,10 +260,25 @@ fun PlayerScreen(
         playToken += 1
     }
 
+    /** انتخاب دستی کیفیت: حالت دستی روشن می‌شود و انتخاب برای همین کانال یادآوری می‌شود. */
+    fun pinQuality(idx: Int) {
+        qualityMode = QualityMode.MANUAL
+        QualityPrefs.setMode(context, QualityMode.MANUAL)
+        val ch = channels.getOrNull(channelIndex)
+        val src = ch?.sources?.getOrNull(idx)
+        if (src != null) {
+            QualityPrefs.remember(context, qualityKey(ch), src.label)
+            Toast.makeText(context, src.label, Toast.LENGTH_SHORT).show()
+        }
+        stallTimes.clear()
+    }
+
     fun changeChannel(step: Int) {
         if (channels.size < 2) return
-        channelIndex = (channelIndex + step + channels.size) % channels.size
-        sourceIndex = 0
+        val nextIndex = (channelIndex + step + channels.size) % channels.size
+        channelIndex = nextIndex
+        sourceIndex = initialSourceIndex(context, channels.getOrNull(nextIndex), qualityMode)
+        stallTimes.clear()
         failedCount = 0
         autoAttempt = 0
         error = null
@@ -266,6 +295,8 @@ fun PlayerScreen(
         failedCount = 0
         error = null
         resolutionLabel = ""
+        isPlayingActive = false
+        pinQuality(sourceIndex)
         pokeHud()
     }
 
@@ -315,6 +346,27 @@ fun PlayerScreen(
         scope.launch {
             val reason = PlayerDiagnostics.classify(context, url)
             if (stamp == session) error = reason
+        }
+    }
+
+    /** حالت خودکار: اگر در ۴۰ ثانیه سه بار بافر شد، یک پله به کیفیت پایین‌تر می‌رود. */
+    fun noteStall() {
+        if (qualityMode != QualityMode.AUTO) return
+        val list = latestChannels.getOrNull(channelIndex)?.sources ?: return
+        if (sourceIndex >= list.size - 1) return
+        val now = System.currentTimeMillis()
+        stallTimes.add(now)
+        stallTimes.removeAll { now - it > 40_000L }
+        if (stallTimes.size >= 3) {
+            stallTimes.clear()
+            sourceIndex += 1
+            failedCount = 0
+            error = null
+            resolutionLabel = ""
+            isPlayingActive = false
+            val prefix = if (isPersian) "کیفیت خودکار: " else "Auto quality: "
+            Toast.makeText(context, prefix + list[sourceIndex].label, Toast.LENGTH_SHORT).show()
+            pokeHud()
         }
     }
 
@@ -416,6 +468,7 @@ fun PlayerScreen(
                 override fun onBuffering(active: Boolean) {
                     percentKnown = false
                     buffering = if (active) 0 else 100
+                    if (active && isPlayingActive) noteStall()
                 }
 
                 override fun onFailure(reason: PlayError) {
@@ -668,6 +721,8 @@ fun PlayerScreen(
                         isPersian = isPersian,
                         resolutionLabel = resolutionLabel,
                         bitrateMbps = bitrateMbps,
+                        qualityHint = sources.getOrNull(sourceIndex)?.label.orEmpty(),
+                        showSpeed = speedOn,
                         nowMs = nowMs,
                         nowNext = currentNowNext,
                         fallbackEpgLine = fallbackEpgLine,
@@ -828,8 +883,21 @@ fun PlayerScreen(
 
         PlayerDialog.QUALITY -> {
             val options = if (sources.size > 1) {
-                sources.mapIndexed { idx, src ->
-                    val prefix = if (idx == sourceIndex) "✓ " else ""
+                val isAuto = qualityMode == QualityMode.AUTO
+                val autoRow = ChoiceOption(
+                    (if (isAuto) "✓ " else "") + (if (isPersian) "خودکار" else "Auto")
+                ) {
+                    qualityMode = QualityMode.AUTO
+                    QualityPrefs.setMode(context, QualityMode.AUTO)
+                    stallTimes.clear()
+                    pokeHud()
+                }
+                val rows = sources.mapIndexed { idx, src ->
+                    val prefix = when {
+                        idx == sourceIndex && !isAuto -> "✓ "
+                        idx == sourceIndex -> "● "
+                        else -> ""
+                    }
                     val defaultLabel = if (isPersian) {
                         "منبع ${LocaleFormatter.formatNumber(context, idx + 1)}"
                     } else {
@@ -841,8 +909,11 @@ fun PlayerScreen(
                         failedCount = 0
                         error = null
                         resolutionLabel = ""
+                        isPlayingActive = false
+                        pinQuality(idx)
                     }
                 }
+                listOf(autoRow) + rows
             } else {
                 val shown = if (resolutionLabel.isNotEmpty()) {
                     "$resolutionLabel (${backend.label})"
@@ -882,6 +953,8 @@ private fun PlayerHudOverlay(
     isPersian: Boolean,
     resolutionLabel: String,
     bitrateMbps: Float,
+    qualityHint: String,
+    showSpeed: Boolean,
     nowMs: Long,
     nowNext: NowNext?,
     fallbackEpgLine: String,
@@ -1101,7 +1174,7 @@ private fun PlayerHudOverlay(
                             fontWeight = FontWeight.SemiBold,
                             style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr)
                         )
-                        Row(
+                        if (showSpeed) Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
                                 .background(HudPillDark)
@@ -1111,7 +1184,7 @@ private fun PlayerHudOverlay(
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             val speedLevel = if (bitrateMbps > 0.05f) {
-                                SpeedRating.level(bitrateMbps, channel.title)
+                                SpeedRating.level(bitrateMbps, "${channel.title} $qualityHint")
                             } else {
                                 null
                             }
@@ -1527,4 +1600,13 @@ private fun resolutionLabelFor(height: Int): String = when {
     height >= 1000 -> "1080p"
     height >= 700 -> "720p"
     else -> "${height}p"
+}
+
+private fun qualityKey(ch: PlayerChannel?): String = "${ch?.group.orEmpty()}|${ch?.title.orEmpty()}"
+
+/** حالت دستی: با کیفیتی شروع می‌شود که کاربر آخرین بار برای این کانال انتخاب کرده؛ وگرنه بهترین. */
+private fun initialSourceIndex(context: Context, ch: PlayerChannel?, mode: QualityMode): Int {
+    if (ch == null || ch.sources.size < 2 || mode != QualityMode.MANUAL) return 0
+    val label = QualityPrefs.rememberedLabel(context, qualityKey(ch)) ?: return 0
+    return ch.sources.indexOfFirst { it.label == label }.coerceAtLeast(0)
 }

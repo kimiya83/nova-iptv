@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayCircle
@@ -45,6 +47,8 @@ import com.novaiptv.app.player.ExoEngine
 import com.novaiptv.app.player.PlayerBackend
 import com.novaiptv.app.player.PlayerPrefs
 import com.novaiptv.app.player.PlayerSettings
+import com.novaiptv.app.player.QualityMode
+import com.novaiptv.app.player.QualityPrefs
 import com.novaiptv.app.player.VlcEngine
 import com.novaiptv.app.ui.components.novaFocusSurface
 
@@ -67,6 +71,8 @@ fun PlaybackSettingsScreen() {
     var buffer by remember { mutableStateOf(PlayerSettings.bufferProfile(context)) }
     var retries by remember { mutableStateOf(PlayerSettings.retryCount(context)) }
     var previewMuted by remember { mutableStateOf(PlayerSettings.previewMuted(context)) }
+    var qualityMode by remember { mutableStateOf(QualityPrefs.mode(context)) }
+    var speedOn by remember { mutableStateOf(PlayerSettings.speedIndicator(context)) }
 
     val backends = remember { PlayerBackend.values().toList() }
     val buffers = remember { BufferProfile.values().toList() }
@@ -81,6 +87,7 @@ fun PlaybackSettingsScreen() {
         modifier = Modifier
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(BgTop, BgBottom)))
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 64.dp, vertical = 32.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -155,7 +162,18 @@ fun PlaybackSettingsScreen() {
             },
         )
 
-        // 4) Preview sound
+        // 4) Quality mode (auto / manual)
+        OptionRow(
+            title = "کیفیت پخش  Quality",
+            subtitle = "خودکار: با بهترین کیفیت شروع می‌شود و در صورت لگ یک پله پایین می‌آید. دستی: کیفیتی که انتخاب کنی ثابت می‌ماند",
+            value = if (qualityMode == QualityMode.AUTO) "خودکار" else "دستی",
+            onChange = {
+                qualityMode = if (qualityMode == QualityMode.AUTO) QualityMode.MANUAL else QualityMode.AUTO
+                QualityPrefs.setMode(context, qualityMode)
+            },
+        )
+
+        // 5) Preview sound
         OptionRow(
             title = "صدای پیش‌نمایش  Preview sound",
             subtitle = "پیش‌نمایش داخل لیست کانال‌ها بی‌صدا یا با صدا پخش شود",
@@ -166,7 +184,18 @@ fun PlaybackSettingsScreen() {
             },
         )
 
-        Spacer(Modifier.weight(1f))
+        // 6) Speed indicator
+        OptionRow(
+            title = "سرعت کانال  Speed indicator",
+            subtitle = "سرعت دریافت کانال در لیست و پلیر با رنگ سبز (خوب)، زرد (متوسط) و قرمز (ضعیف) نشان داده شود",
+            value = if (speedOn) "روشن" else "خاموش",
+            onChange = {
+                speedOn = !speedOn
+                PlayerSettings.setSpeedIndicator(context, speedOn)
+            },
+        )
+
+        Spacer(Modifier.height(8.dp))
 
         Text(
             text = "◀ ▶ تغییر مقدار   •   OK مقدار بعدی   •   Back بازگشت",

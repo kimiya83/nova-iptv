@@ -10,13 +10,16 @@ fun <T> buildPlayerChannels(
     label: (T) -> String = { "" },
     engine: (T) -> PlayerBackend? = { null },
     logo: (T) -> String = { "" },
-    group: (T) -> String = { "" }
+    group: (T) -> String = { "" },
+    /** اگر خالی برگردد، فقط [url] به‌عنوان تنها منبع استفاده می‌شود. */
+    sources: (T) -> List<PlaySource> = { emptyList() }
 ): List<PlayerChannel> =
     items.mapIndexed { i, item ->
+        val multi = sources(item)
         PlayerChannel(
             number = i + 1,
             title = title(item),
-            sources = listOf(PlaySource(url = url(item), label = label(item))),
+            sources = multi.ifEmpty { listOf(PlaySource(url = url(item), label = label(item))) },
             engine = engine(item),
             logo = logo(item),
             group = group(item)

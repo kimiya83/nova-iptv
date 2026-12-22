@@ -67,6 +67,7 @@ import com.novaiptv.app.data.ChannelEditsStore
 import com.novaiptv.app.data.PlaylistEdits
 import com.novaiptv.app.data.playlist.PlaylistRepository
 import com.novaiptv.app.player.PlayerBackend
+import com.novaiptv.app.player.QualityPrefs
 import com.novaiptv.app.ui.components.NovaChoiceDialog
 import com.novaiptv.app.ui.components.engineLabel
 import com.novaiptv.app.ui.components.engineOptions
@@ -478,6 +479,8 @@ private fun ManageMenu(
     onTrash: () -> Unit,
 ) {
     val first = remember { FocusRequester() }
+    val context = LocalContext.current
+    var mergeOn by remember { mutableStateOf(QualityPrefs.mergeEnabled(context)) }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
 
     Column(
@@ -516,6 +519,15 @@ private fun ManageMenu(
             title = "ویرایش دسته‌ها و کانال‌ها",
             subtitle = "پنهان کردن، حذف، انتقال و ترتیب دسته‌ها",
             onClick = onCategories,
+        )
+        MenuCard(
+            icon = Icons.Filled.Tv,
+            title = "ادغام کانال‌های چندکیفیتی",
+            subtitle = if (mergeOn) "روشن · FHD و HD و SD یک کانال در یک ردیف" else "خاموش · هر کیفیت یک ردیف جدا",
+            onClick = {
+                mergeOn = !mergeOn
+                QualityPrefs.setMergeEnabled(context, mergeOn)
+            },
         )
         MenuCard(
             icon = Icons.Filled.Delete,

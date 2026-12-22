@@ -1,5 +1,9 @@
 package com.novaiptv.app.ui.channels
 
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.SideEffect
+import androidx.activity.compose.BackHandler
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
@@ -109,6 +113,7 @@ import androidx.core.os.ConfigurationCompat
 import coil.compose.AsyncImage
 import com.novaiptv.app.R
 import com.novaiptv.app.data.Channel
+import com.novaiptv.app.data.ChannelMerger
 import com.novaiptv.app.data.ChannelEditsStore
 import com.novaiptv.app.data.ChannelErrorType
 import com.novaiptv.app.data.ChannelRepository
@@ -124,6 +129,7 @@ import com.novaiptv.app.player.ExoCallbacks
 import com.novaiptv.app.player.ExoEngine
 import com.novaiptv.app.player.PlayError
 import com.novaiptv.app.player.PlayerSettings
+import com.novaiptv.app.player.QualityPrefs
 import com.novaiptv.app.player.SpeedRating
 import com.novaiptv.app.ui.components.ChoiceOption
 import com.novaiptv.app.ui.components.NovaChoiceDialog
@@ -166,6 +172,13 @@ private val BadgeColors = listOf(
 )
 
 private const val GROUP_ALL = ""
+
+/** آخرین جای کاربر در لیست؛ بعد از برگشت از پلیر، همان دسته و کانال دوباره باز می‌شود. */
+private object ListMemory {
+    var group: String = GROUP_ALL
+    var index: Int = 0
+    var inChannels: Boolean = false
+}
 private const val GROUP_FAVORITES = "__nova_favorites__"
 
 private sealed interface ChannelListUiState {
@@ -250,11 +263,18 @@ fun ChannelListScreen(
     var uiState by remember { mutableStateOf<ChannelListUiState>(ChannelListUiState.Loading) }
     var reloadTrigger by remember { mutableIntStateOf(0) }
     var forceRefresh by remember { mutableStateOf(false) }
-    var selectedGroup by rememberSaveable { mutableStateOf(GROUP_ALL) }
+    var selectedGroup by rememberSaveable { mutableStateOf(ListMemory.group) }
     var groupMenu by remember { mutableStateOf<String?>(null) }
     var engineMenuGroup by remember { mutableStateOf<String?>(null) }
 
-    var focusedChannelIndex by rememberSaveable { mutableIntStateOf(0) }
+    var focusedChannelIndex by rememberSaveable { mutableIntStateOf(ListMemory.index) }
+    // false = فقط لیست دسته‌ها، true = لیست کانال‌های دستهٔ انتخاب‌شده
+    var showChannels by rememberSaveable { mutableStateOf(ListMemory.inChannels) }
+    SideEffect {
+        ListMemory.group = selectedGroup
+        ListMemory.index = focusedChannelIndex
+        ListMemory.inChannels = showChannels
+    }
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     val isConnected = rememberNetworkConnected(context)
@@ -272,8 +292,11 @@ fun ChannelListScreen(
 
     val actionFocus = remember { FocusRequester() }
     val selectedCategoryFocus = remember { FocusRequester() }
+    val mergeOn = remember { QualityPrefs.mergeEnabled(context) }
     val categoryListState = rememberLazyListState()
-    val channelListState = rememberLazyListState()
+    val channelListState = rememberLazyListState(initialFirstVisibleItemIndex = ListMemory.index)
+    val resumeFocus = remember { FocusRequester() }
+    val resumeIndex = remember { ListMemory.index }
     var focusChannelsTick by remember { mutableIntStateOf(0) }
     val firstChannelFocus = remember { FocusRequester() }
     val sidebarLiveFocus = remember { FocusRequester() }
@@ -338,12 +361,6 @@ fun ChannelListScreen(
         if (!userRepo.isLoaded.value) userRepo.load()
     }
 
-    LaunchedEffect(activeFavoriteUrls, selectedGroup) {
-        if (selectedGroup == GROUP_FAVORITES && activeFavoriteUrls.isEmpty()) {
-            selectedGroup = GROUP_ALL
-        }
-    }
-
     LaunchedEffect(isLoaded, activePlaylistSourceKey, reloadTrigger) {
         if (!isLoaded) {
             uiState = ChannelListUiState.Loading
@@ -376,7 +393,7 @@ fun ChannelListScreen(
                 }
                 uiState = ChannelListUiState.Loaded(
                     playlist = targetPlaylist,
-                    channels = result.channels,
+                    channels = if (mergeOn) ChannelMerger.merge(result.channels) else result.channels,
                     groups = groups
                 )
                 coroutineScope.launch {
@@ -399,25 +416,22 @@ fun ChannelListScreen(
             loaded == null -> emptyList()
             selectedGroup == GROUP_ALL -> loaded.channels
             selectedGroup == GROUP_FAVORITES ->
-                loaded.channels.filter { it.url in activeFavoriteUrls }
+                loaded.channels.filter { it.isIn(activeFavoriteUrls) }
             else -> loaded.channels.filter { it.group == selectedGroup }
         }
     }
 
     LaunchedEffect(filteredChannels.size, selectedGroup) {
-        if (focusedChannelIndex !in filteredChannels.indices) {
+        if (filteredChannels.isNotEmpty() && focusedChannelIndex !in filteredChannels.indices) {
             focusedChannelIndex = 0
         }
     }
 
-    LaunchedEffect(selectedGroup) {
-        runCatching { channelListState.scrollToItem(0) }
-    }
-
-    // بعد از کلیک روی دسته، وقتی لیست کانال‌های همان دسته ساخته شد فوکوس می‌رود روی کانال اول
+    // بعد از کلیک روی دسته، لیست کانال‌های همان دسته از بالا باز می‌شود و فوکوس می‌رود روی کانال اول
     LaunchedEffect(focusChannelsTick) {
         if (focusChannelsTick > 0) {
-            delay(80)
+            runCatching { channelListState.scrollToItem(0) }
+            delay(120)
             runCatching { firstChannelFocus.requestFocus() }
         }
     }
@@ -431,16 +445,50 @@ fun ChannelListScreen(
                 val key = "${state.playlist.id}_${state.channels.size}"
                 if (requestedContentFocusKey != key) {
                     requestedContentFocusKey = key
-                    runCatching { firstChannelFocus.requestFocus() }
+                    delay(150)
+                    val ok = try {
+                        if (showChannels) resumeFocus.requestFocus() else selectedCategoryFocus.requestFocus()
+                        true
+                    } catch (e: Exception) {
+                        false
+                    }
+                    if (!ok && showChannels) {
+                        showChannels = false
+                        delay(150)
+                        runCatching { selectedCategoryFocus.requestFocus() }
+                    }
                 }
             }
         }
     }
 
-    val hasFavoriteChip = remember(uiState, activeFavoriteUrls) {
+    val allLabel = if (isPersian) "همه کانال‌ها" else "All channels"
+    val favLabel = if (isPersian) "منتخب‌ها" else "Favorites"
+    val categoryEntries = remember(uiState, activeFavoriteUrls, allLabel, favLabel) {
         val loaded = uiState as? ChannelListUiState.Loaded
-        loaded != null && loaded.channels.any { it.url in activeFavoriteUrls }
+        if (loaded == null) {
+            emptyList()
+        } else {
+            val counts = loaded.channels.groupingBy { it.group }.eachCount()
+            buildList {
+                add(CategoryEntry(GROUP_ALL, allLabel, loaded.channels.size))
+                add(CategoryEntry(GROUP_FAVORITES, favLabel, loaded.channels.count { it.isIn(activeFavoriteUrls) }))
+                loaded.groups.forEach { add(CategoryEntry(it, it, counts[it] ?: 0)) }
+            }
+        }
     }
+
+    // از لیست کانال‌ها (با چپ، راست یا Back) سریع برمی‌گردد به لیست دسته‌ها و فوکوس روی دستهٔ فعلی می‌نشیند
+    val goToCategories: () -> Unit = {
+        showChannels = false
+        coroutineScope.launch {
+            val idx = categoryEntries.indexOfFirst { it.key == selectedGroup }.coerceAtLeast(0)
+            runCatching { categoryListState.scrollToItem(idx) }
+            delay(120)
+            runCatching { selectedCategoryFocus.requestFocus() }
+        }
+    }
+    BackHandler(enabled = showChannels) { goToCategories() }
 
     val previewChannel = filteredChannels.getOrNull(focusedChannelIndex)
     val previewNowNext = remember(previewChannel, epgState, nowMs) {
@@ -472,11 +520,15 @@ fun ChannelListScreen(
                 FloatingSidebar(
                     isRtl = isRtl,
                     liveFocus = sidebarLiveFocus,
-                    contentTarget = if (uiState is ChannelListUiState.Loaded) selectedCategoryFocus else actionFocus,
+                    contentTarget = when {
+                        uiState !is ChannelListUiState.Loaded -> actionFocus
+                        showChannels -> firstChannelFocus
+                        else -> selectedCategoryFocus
+                    },
                     onSearchClick = onSearchClick,
                     onLiveClick = {
-                        if (filteredChannels.isNotEmpty()) {
-                            runCatching { firstChannelFocus.requestFocus() }
+                        if (uiState is ChannelListUiState.Loaded) {
+                            if (showChannels) goToCategories() else runCatching { selectedCategoryFocus.requestFocus() }
                         }
                     },
                     onGuideClick = onGuideClick,
@@ -580,130 +632,135 @@ fun ChannelListScreen(
                     }
 
                     is ChannelListUiState.Loaded -> {
-                        val allLabel = stringResource(R.string.channels_group_all)
-                        val favLabel = stringResource(R.string.channels_group_favorites)
-                        val categoryEntries = remember(state.groups, hasFavoriteChip, allLabel, favLabel) {
-                            buildList {
-                                add(CategoryEntry(GROUP_ALL, allLabel))
-                                if (hasFavoriteChip) add(CategoryEntry(GROUP_FAVORITES, favLabel))
-                                state.groups.forEach { add(CategoryEntry(it, it)) }
+                        if (!showChannels) {
+                            // ۱) اول فقط لیست دسته‌ها، بدون کانال و پیش‌نمایش کنارش
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(),
+                                contentAlignment = Alignment.TopCenter
+                            ) {
+                                CategoryColumn(
+                                    entries = categoryEntries,
+                                    selectedKey = selectedGroup,
+                                    listState = categoryListState,
+                                    selectedFocus = selectedCategoryFocus,
+                                    startTarget = sidebarLiveFocus,
+                                    onSelect = { key ->
+                                        selectedGroup = key
+                                        focusedChannelIndex = 0
+                                        showChannels = true
+                                        focusChannelsTick++
+                                    },
+                                    onLongPress = { key -> groupMenu = key },
+                                    modifier = Modifier
+                                        .widthIn(max = 620.dp)
+                                        .fillMaxWidth()
+                                        .fillMaxHeight()
+                                )
                             }
-                        }
-                        val selectedCategoryIndex = categoryEntries.indexOfFirst { it.key == selectedGroup }
-
-                        // کلید جهت «به سمت دسته‌ها» از لیست کانال‌ها: فوکوس برمی‌گردد به دستهٔ انتخاب‌شده
-                        val goToCategories: () -> Unit = {
-                            coroutineScope.launch {
-                                val idx = selectedCategoryIndex.coerceAtLeast(0)
-                                val visible = categoryListState.layoutInfo.visibleItemsInfo.any { it.index == idx }
-                                if (!visible) {
-                                    categoryListState.scrollToItem(idx)
-                                    delay(80)
-                                }
-                                runCatching { selectedCategoryFocus.requestFocus() }
-                            }
-                        }
-
-                        CategoryColumn(
-                            entries = categoryEntries,
-                            selectedKey = selectedGroup,
-                            listState = categoryListState,
-                            selectedFocus = selectedCategoryFocus,
-                            startTarget = sidebarLiveFocus,
-                            endTarget = firstChannelFocus,
-                            hasChannels = filteredChannels.isNotEmpty(),
-                            onSelect = { key ->
-                                selectedGroup = key
-                                focusedChannelIndex = 0
-                                focusChannelsTick++
-                            },
-                            onLongPress = { key -> groupMenu = key },
-                            modifier = Modifier
-                                .width(190.dp)
-                                .fillMaxHeight()
-                        )
-
-                        Column(
-                            modifier = Modifier
-                                .weight(0.56f)
-                                .fillMaxHeight()
-                        ) {
-                            if (filteredChannels.isEmpty()) {
-                                Box(
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.channels_empty_list),
-                                        style = MaterialTheme.typography.titleLarge,
-                                        color = NovaTextSecondary
-                                    )
-                                }
-                            } else {
-                                LazyColumn(
-                                    state = channelListState,
-                                    modifier = Modifier.fillMaxSize(),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                                    contentPadding = PaddingValues(vertical = 4.dp, horizontal = 4.dp)
-                                ) {
-                                    itemsIndexed(
-                                        items = filteredChannels,
-                                        key = { index, ch -> "${index}_${ch.url}_${ch.name}" }
-                                    ) { index, channel ->
-                                        val isFav = channel.url in activeFavoriteUrls
-                                        val isSelected = index == focusedChannelIndex
-                                        val rowModifier = if (index == 0) {
-                                            Modifier.focusRequester(firstChannelFocus)
+                        } else {
+                            // ۲) با کلیک روی دسته: لیست کانال‌های همان دسته + پیش‌نمایش
+                            Column(
+                                modifier = Modifier
+                                    .weight(0.56f)
+                                    .fillMaxHeight()
+                            ) {
+                                CategoryHeader(
+                                    title = categoryEntries.firstOrNull { it.key == selectedGroup }?.label
+                                        ?: selectedGroup,
+                                    count = filteredChannels.size
+                                )
+                                if (filteredChannels.isEmpty()) {
+                                    EmptyChannelsBox(
+                                        text = if (selectedGroup == GROUP_FAVORITES) {
+                                            if (isPersian) {
+                                                "هنوز کانال منتخبی نداری.\nروی کانال، دکمه OK را نگه دار تا به منتخب‌ها اضافه شود"
+                                            } else {
+                                                "No favorites yet.\nPress and hold OK on a channel to add it."
+                                            }
                                         } else {
-                                            Modifier
-                                        }
+                                            stringResource(R.string.channels_empty_list)
+                                        },
+                                        onBack = goToCategories,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
+                                    LazyColumn(
+                                        state = channelListState,
+                                        modifier = Modifier.fillMaxSize(),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                        contentPadding = PaddingValues(vertical = 4.dp, horizontal = 4.dp)
+                                    ) {
+                                        itemsIndexed(
+                                            items = filteredChannels,
+                                            key = { index, ch -> "${index}_${ch.url}_${ch.name}" }
+                                        ) { index, channel ->
+                                            val isFav = channel.isIn(activeFavoriteUrls)
+                                            val isSelected = index == focusedChannelIndex
+                                            val rowModifier = Modifier
+                                                .then(if (index == 0) Modifier.focusRequester(firstChannelFocus) else Modifier)
+                                                .then(if (index == resumeIndex) Modifier.focusRequester(resumeFocus) else Modifier)
 
-                                        NeonChannelRow(
-                                            numberText = LocaleFormatter.formatNumber(context, index + 1),
-                                            channel = channel,
-                                            isSelected = isSelected,
-                                            isFavorite = isFav,
-                                            onFocus = { focusedChannelIndex = index },
-                                            onClick = { onChannelClick(filteredChannels, index) },
-                                            onToggleFavorite = {
-                                                coroutineScope.launch {
-                                                    val added = userRepo.toggleFavorite(state.playlist.id, channel)
-                                                    Toast.makeText(
-                                                        context,
-                                                        context.getString(
-                                                            if (added) R.string.favorite_added
-                                                            else R.string.favorite_removed
-                                                        ),
-                                                        Toast.LENGTH_SHORT
-                                                    ).show()
-                                                }
-                                            },
-                                            isRtl = isRtl,
-                                            onLeadingKey = goToCategories,
-                                            modifier = rowModifier
-                                        )
+                                            NeonChannelRow(
+                                                numberText = LocaleFormatter.formatNumber(context, index + 1),
+                                                channel = channel,
+                                                isSelected = isSelected,
+                                                isFavorite = isFav,
+                                                onFocus = { focusedChannelIndex = index },
+                                                onClick = { onChannelClick(filteredChannels, index) },
+                                                onToggleFavorite = {
+                                                    coroutineScope.launch {
+                                                        val added = if (isFav && channel.variants.isNotEmpty()) {
+                                                            // کانال ادغام‌شده: علاقه‌مندی هر کیفیتش برداشته می‌شود
+                                                            channel.variants
+                                                                .filter { it.url in activeFavoriteUrls }
+                                                                .forEach { v ->
+                                                                    userRepo.toggleFavorite(
+                                                                        state.playlist.id,
+                                                                        channel.copy(url = v.url, variants = emptyList())
+                                                                    )
+                                                                }
+                                                            false
+                                                        } else {
+                                                            userRepo.toggleFavorite(state.playlist.id, channel)
+                                                        }
+                                                        Toast.makeText(
+                                                            context,
+                                                            context.getString(
+                                                                if (added) R.string.favorite_added
+                                                                else R.string.favorite_removed
+                                                            ),
+                                                            Toast.LENGTH_SHORT
+                                                        ).show()
+                                                    }
+                                                },
+                                                onLeadingKey = goToCategories,
+                                                modifier = rowModifier
+                                            )
+                                        }
                                     }
                                 }
                             }
-                        }
 
-                        RightPreviewAndEpgPane(
-                            channel = previewChannel,
-                            nowNext = previewNowNext,
-                            nowMs = nowMs,
-                            isPersian = isPersian,
-                            onOpenFullscreen = {
-                                if (filteredChannels.isNotEmpty()) {
-                                    onChannelClick(
-                                        filteredChannels,
-                                        focusedChannelIndex.coerceIn(0, filteredChannels.lastIndex)
-                                    )
-                                }
-                            },
-                            modifier = Modifier
-                                .weight(0.44f)
-                                .fillMaxHeight()
-                        )
+                            RightPreviewAndEpgPane(
+                                channel = previewChannel,
+                                nowNext = previewNowNext,
+                                nowMs = nowMs,
+                                isPersian = isPersian,
+                                onOpenFullscreen = {
+                                    if (filteredChannels.isNotEmpty()) {
+                                        onChannelClick(
+                                            filteredChannels,
+                                            focusedChannelIndex.coerceIn(0, filteredChannels.lastIndex)
+                                        )
+                                    }
+                                },
+                                modifier = Modifier
+                                    .weight(0.44f)
+                                    .fillMaxHeight()
+                            )
+                        }
                     }
                 }
             }
@@ -809,7 +866,7 @@ private fun SidebarIconItem(
     }
 }
 
-private data class CategoryEntry(val key: String, val label: String)
+private data class CategoryEntry(val key: String, val label: String, val count: Int = 0)
 
 private val RowShape = RoundedCornerShape(10.dp)
 private val RowHighlightBrush = Brush.horizontalGradient(
@@ -864,7 +921,7 @@ private fun Modifier.flatListRow(highlighted: Boolean, current: Boolean = false)
             }
         )
 
-/** ستون دسته‌ها: در ابتدای صفحه (چپ در انگلیسی، راست در فارسی). */
+/** لیست دسته‌ها: همه کانال‌ها، منتخب‌ها و بعد بقیهٔ دسته‌ها؛ سمت شروع صفحه (در فارسی راست). */
 @Composable
 private fun CategoryColumn(
     entries: List<CategoryEntry>,
@@ -872,8 +929,6 @@ private fun CategoryColumn(
     listState: LazyListState,
     selectedFocus: FocusRequester,
     startTarget: FocusRequester,
-    endTarget: FocusRequester,
-    hasChannels: Boolean,
     onSelect: (String) -> Unit,
     onLongPress: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -889,14 +944,12 @@ private fun CategoryColumn(
             val isSpecial = entry.key == GROUP_ALL || entry.key == GROUP_FAVORITES
             CategoryRow(
                 text = entry.label,
+                count = entry.count,
                 selected = selected,
                 onClick = { onSelect(entry.key) },
                 onLongClick = if (isSpecial) null else ({ onLongPress(entry.key) }),
                 modifier = (if (selected) Modifier.focusRequester(selectedFocus) else Modifier)
-                    .focusProperties {
-                        start = startTarget
-                        if (hasChannels) end = endTarget
-                    }
+                    .focusProperties { start = startTarget }
             )
         }
     }
@@ -905,15 +958,17 @@ private fun CategoryColumn(
 @Composable
 private fun CategoryRow(
     text: String,
+    count: Int?,
     selected: Boolean,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val interaction = remember { MutableInteractionSource() }
     val isFocused by interaction.collectIsFocusedAsState()
 
-    Box(
+    Row(
         modifier = modifier
             .fillMaxWidth()
             .flatListRow(highlighted = isFocused, current = selected)
@@ -925,7 +980,7 @@ private fun CategoryRow(
                 onClick = onClick
             )
             .padding(horizontal = 18.dp, vertical = 12.dp),
-        contentAlignment = Alignment.CenterStart
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = text,
@@ -936,7 +991,80 @@ private fun CategoryRow(
             ),
             color = if (selected && !isFocused) NeonCyan else Color.White,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        if (count != null) {
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(
+                text = LocaleFormatter.formatNumber(context, count),
+                color = NovaTextSecondary,
+                fontSize = 13.sp
+            )
+        }
+    }
+}
+
+/** عنوان دستهٔ باز شده بالای لیست کانال‌ها. */
+@Composable
+private fun CategoryHeader(title: String, count: Int) {
+    val context = LocalContext.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 18.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontWeight = FontWeight.Bold,
+                textDirection = TextDirection.Content
+            ),
+            color = NeonCyan,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = LocaleFormatter.formatNumber(context, count),
+            color = NovaTextSecondary,
+            fontSize = 13.sp
+        )
+    }
+}
+
+/** وقتی دسته خالی است (مثلاً منتخب‌ها)، چپ و راست و OK هم برمی‌گردد به دسته‌ها. */
+@Composable
+private fun EmptyChannelsBox(
+    text: String,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    Box(
+        modifier = modifier
+            .focusRequester(focus)
+            .focusable()
+            .onKeyEvent { e ->
+                if (e.type == KeyEventType.KeyDown &&
+                    (e.key == Key.DirectionLeft || e.key == Key.DirectionRight ||
+                        e.key == Key.DirectionCenter || e.key == Key.Enter)
+                ) {
+                    onBack()
+                    true
+                } else {
+                    false
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.titleLarge,
+            color = NovaTextSecondary,
+            textAlign = TextAlign.Center
         )
     }
 }
@@ -950,7 +1078,6 @@ private fun NeonChannelRow(
     onFocus: () -> Unit,
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit,
-    isRtl: Boolean,
     onLeadingKey: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -958,9 +1085,8 @@ private fun NeonChannelRow(
     val isRowFocused by rowInteraction.collectIsFocusedAsState()
     val highlighted = isRowFocused || isSelected
 
-    val leadingKey = if (isRtl) Key.DirectionRight else Key.DirectionLeft
     val scale by animateFloatAsState(if (isRowFocused) 1.015f else 1f, label = "row_scale")
-    val qualityTag = remember(channel.name) { detectQualityBadge(channel.name) }
+    val qualityTag = remember(channel) { detectQualityBadge(channel.variants.firstOrNull()?.label ?: channel.name) }
     val regionTag = remember(channel.group) { shortRegionOrGroup(channel.group) }
 
     Row(
@@ -969,7 +1095,8 @@ private fun NeonChannelRow(
             .scale(scale)
             .flatListRow(highlighted = isRowFocused, current = isSelected)
             .onKeyEvent { e ->
-                if (isRowFocused && e.type == KeyEventType.KeyDown && e.key == leadingKey) {
+                if (isRowFocused && e.type == KeyEventType.KeyDown &&
+                    (e.key == Key.DirectionLeft || e.key == Key.DirectionRight)) {
                     onLeadingKey()
                     true
                 } else {
@@ -1037,6 +1164,16 @@ private fun NeonChannelRow(
             }
         }
 
+        if (channel.variants.size > 1) {
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = "×${channel.variants.size}",
+                color = if (highlighted) NeonCyan else NeonCyanSoft,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+
         if (isFavorite || highlighted) {
             Spacer(modifier = Modifier.width(8.dp))
             Icon(
@@ -1047,6 +1184,7 @@ private fun NeonChannelRow(
                 tint = if (isFavorite) GoldStar else NovaTextSecondary,
                 modifier = Modifier
                     .size(22.dp)
+                    .focusProperties { canFocus = false }
                     .clickable(onClick = onToggleFavorite)
             )
         } else if (regionTag != null) {
@@ -1150,8 +1288,10 @@ private fun RightPreviewAndEpgPane(
         }
     }
 
-    LaunchedEffect(channel?.url) {
-        val url = channel?.url
+    val previewVariant = remember(channel) { channel?.let { ChannelMerger.previewVariant(it) } }
+    val previewUrl = previewVariant?.url ?: channel?.url
+    LaunchedEffect(previewUrl) {
+        val url = previewUrl
         isPlaying = false
         hasPreviewError = false
         if (url.isNullOrBlank()) {
@@ -1255,6 +1395,8 @@ private fun RightPreviewAndEpgPane(
 
         EpgInfoCard(
             channel = channel,
+            qualityHint = previewVariant?.label.orEmpty(),
+            showSpeed = remember { PlayerSettings.speedIndicator(context) },
             nowNext = nowNext,
             nowMs = nowMs,
             bitrateMbps = bitrateMbps,
@@ -1273,11 +1415,15 @@ private fun EpgInfoCard(
     nowMs: Long,
     bitrateMbps: Float,
     isPersian: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    qualityHint: String = "",
+    showSpeed: Boolean = true
 ) {
     val context = LocalContext.current
     val shape = RoundedCornerShape(18.dp)
-    val quality = remember(channel?.name) { detectQualityBadge(channel?.name.orEmpty()) ?: "HD" }
+    val quality = remember(channel?.name, qualityHint) {
+        detectQualityBadge(qualityHint.ifBlank { channel?.name.orEmpty() }) ?: "HD"
+    }
     val cur = nowNext.now
     val nxt = nowNext.next
 
@@ -1307,12 +1453,12 @@ private fun EpgInfoCard(
                 modifier = Modifier.weight(1f)
             )
             Spacer(modifier = Modifier.width(8.dp))
-            Row(
+            if (showSpeed) Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 val speedLevel = if (bitrateMbps > 0.05f) {
-                    SpeedRating.level(bitrateMbps, channel?.name.orEmpty())
+                    SpeedRating.level(bitrateMbps, "${channel?.name.orEmpty()} $qualityHint")
                 } else {
                     null
                 }
@@ -1494,6 +1640,9 @@ private fun BottomStatusFooter(
         }
     }
 }
+
+private fun Channel.isIn(urls: Collection<String>): Boolean =
+    url in urls || variants.any { it.url in urls }
 
 private fun detectQualityBadge(name: String): String? {
     val upper = name.uppercase(Locale.US)
