@@ -20,8 +20,22 @@ android {
         }
     }
 
+    val keystorePassword = System.getenv("KEYSTORE_PASSWORD")
+
+    signingConfigs {
+        if (!keystorePassword.isNullOrEmpty()) {
+            create("release") {
+                storeFile = file("release.jks")
+                storePassword = keystorePassword
+                keyAlias = "nova"
+                keyPassword = keystorePassword
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = false
         }
     }
@@ -37,6 +51,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
