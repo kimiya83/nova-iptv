@@ -399,9 +399,13 @@ fun ChannelListScreen(
                 ) {
                     selectedGroup = GROUP_ALL
                 }
+                // Merging runs several regexes per channel; keep it off the UI thread.
+                val shownChannels = withContext(Dispatchers.Default) {
+                    if (multiMode != MultiQualityMode.OFF) ChannelMerger.mergeCached(result.channels) else result.channels
+                }
                 uiState = ChannelListUiState.Loaded(
                     playlist = targetPlaylist,
-                    channels = if (multiMode != MultiQualityMode.OFF) ChannelMerger.merge(result.channels) else result.channels,
+                    channels = shownChannels,
                     groups = groups
                 )
                 coroutineScope.launch {
