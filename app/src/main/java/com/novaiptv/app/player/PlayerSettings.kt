@@ -26,6 +26,7 @@ object PlayerSettings {
     private const val KEY_BUFFER = "buffer_profile"
     private const val KEY_RETRIES = "load_retries"
     private const val KEY_PREVIEW_MUTED = "preview_muted"
+    private const val KEY_SPEED = "speed_indicator"
 
     val retryOptions: List<Int> = listOf(2, 4, 8)
     private const val DEFAULT_RETRIES = 4
@@ -94,6 +95,29 @@ object PlayerSettings {
                 .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .edit()
                 .putBoolean(KEY_PREVIEW_MUTED, muted)
+                .apply()
+        } catch (e: Exception) {
+            // ignore
+        }
+    }
+
+    /** نمایش سرعت کانال (با رنگ سبز/زرد/قرمز) در لیست و پلیر؛ پیش‌فرض روشن. */
+    fun speedIndicator(context: Context): Boolean {
+        return try {
+            context.applicationContext
+                .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getBoolean(KEY_SPEED, true)
+        } catch (e: Exception) {
+            true
+        }
+    }
+
+    fun setSpeedIndicator(context: Context, enabled: Boolean) {
+        try {
+            context.applicationContext
+                .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_SPEED, enabled)
                 .apply()
         } catch (e: Exception) {
             // ignore
