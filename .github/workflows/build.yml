@@ -34,7 +34,7 @@ jobs:
         if: env.KEYSTORE_B64 == ''
         with:
           name: NovaIptv-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: app/build/outputs/apk/debug/*.apk
 
       - name: Build signed release APK
         if: env.KEYSTORE_B64 != ''
@@ -46,4 +46,4 @@ jobs:
         if: env.KEYSTORE_B64 != ''
         with:
           name: NovaIptv-release-apk
-          path: app/build/outputs/apk/release/app-release.apk
+          path: app/build/outputs/apk/release/*.apk
