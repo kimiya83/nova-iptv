@@ -2,6 +2,7 @@ package com.novaiptv.app.data.user
 
 import android.content.Context
 import com.novaiptv.app.data.Channel
+import com.novaiptv.app.data.ChannelVariant
 import com.novaiptv.app.data.SecretStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,7 +20,9 @@ data class SavedChannel(
     val name: String,
     val url: String,
     val group: String = "",
-    val savedAt: Long = 0L
+    val savedAt: Long = 0L,
+    val logo: String = "",
+    val variants: List<ChannelVariant> = emptyList()
 )
 
 class UserDataRepository(context: Context) {
@@ -58,7 +61,9 @@ class UserDataRepository(context: Context) {
                         name = channel.name,
                         url = channel.url,
                         group = channel.group,
-                        savedAt = System.currentTimeMillis()
+                        savedAt = System.currentTimeMillis(),
+                        logo = channel.logo,
+                        variants = channel.variants
                     )
                     listOf(entry) + current
                 }
@@ -79,7 +84,9 @@ class UserDataRepository(context: Context) {
                 name = channel.name,
                 url = channel.url,
                 group = channel.group,
-                savedAt = System.currentTimeMillis()
+                savedAt = System.currentTimeMillis(),
+                logo = channel.logo,
+                variants = channel.variants
             )
             val filtered = _history.value.filterNot {
                 it.playlistId == playlistId && it.url == channel.url
@@ -181,8 +188,35 @@ class UserDataRepository(context: Context) {
                         name = obj.optString("name"),
                         url = url,
                         group = obj.optString("group"),
-                        savedAt = obj.optLong("savedAt", 0L)
+                        savedAt = obj.optLong("savedAt", 0L),
+                        logo = obj.optString("logo"),
+                        variants = parseVariants(obj.optJSONArray("variants"))
                     )
+                )
+            }
+        }
+    }
+
+    private fun parseVariants(array: JSONArray?): List<ChannelVariant> {
+        if (array == null) return emptyList()
+        return (0 until array.length()).mapNotNull { i ->
+            val obj = array.optJSONObject(i) ?: return@mapNotNull null
+            val url = SecretStore.decrypt(obj.optString("url"))
+            if (url.isBlank()) return@mapNotNull null
+            ChannelVariant(url, obj.optString("label"), obj.optInt("rank", 1), obj.optString("name"))
+        }
+    }
+
+    private fun toVariantArray(list: List<ChannelVariant>): JSONArray {
+        return JSONArray().apply {
+            for (v in list) {
+                put(
+                    JSONObject().apply {
+                        put("url", SecretStore.encrypt(v.url))
+                        put("label", v.label)
+                        put("rank", v.rank)
+                        put("name", v.name)
+                    }
                 )
             }
         }
@@ -237,6 +271,8 @@ class UserDataRepository(context: Context) {
                         put("url", SecretStore.encrypt(item.url))
                         put("group", item.group)
                         put("savedAt", item.savedAt)
+                        put("logo", item.logo)
+                        put("variants", toVariantArray(item.variants))
                     }
                 )
             }
