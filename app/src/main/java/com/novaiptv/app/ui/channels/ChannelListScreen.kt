@@ -1,5 +1,7 @@
 package com.novaiptv.app.ui.channels
 
+import com.novaiptv.app.player.RemotePrefs
+import androidx.compose.material3.Button
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.widthIn
@@ -285,9 +287,9 @@ fun ChannelListScreen(
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     val isConnected = rememberNetworkConnected(context)
-    var localIp by remember { mutableStateOf("192.168.1.10") }
+    var localIp by remember { mutableStateOf("—") }
     LaunchedEffect(isConnected) {
-        localIp = withContext(Dispatchers.IO) { resolveLocalIpAddress() } ?: "192.168.1.10"
+        localIp = withContext(Dispatchers.IO) { resolveLocalIpAddress() } ?: "—"
     }
 
     LaunchedEffect(Unit) {
@@ -308,6 +310,7 @@ fun ChannelListScreen(
     var focusChannelsTick by remember { mutableIntStateOf(0) }
     val firstChannelFocus = remember { FocusRequester() }
     val sidebarLiveFocus = remember { FocusRequester() }
+    val sideKeyBack = remember { RemotePrefs.sideKeyBack(context) }
     var requestedContentFocusKey by remember { mutableStateOf<String?>(null) }
 
     val editPlaylistId = activePlaylist?.id
@@ -330,7 +333,19 @@ fun ChannelListScreen(
             reloadTrigger++
         }
 
+        fun moveGroup(toStart: Boolean) {
+            val order = visibleGroups.toMutableList()
+            if (!order.remove(menuGroup)) return
+            if (toStart) order.add(0, menuGroup) else order.add(menuGroup)
+            editsStore.update(editPlaylistId) { current ->
+                current.copy(groupOrder = order + current.groupOrder.filter { it !in order })
+            }
+            reloadTrigger++
+        }
+
         val menuOptions = buildList {
+            if (groupIndex > 0) add(ChoiceOption("بردن به اول لیست") { moveGroup(true) })
+            if (groupIndex in 0 until visibleGroups.lastIndex) add(ChoiceOption("بردن به آخر لیست") { moveGroup(false) })
             if (groupIndex > 0) add(ChoiceOption("بالا بردن دسته") { swapGroups(-1) })
             if (groupIndex in 0 until visibleGroups.lastIndex) add(ChoiceOption("پایین بردن دسته") { swapGroups(1) })
             add(
@@ -343,6 +358,35 @@ fun ChannelListScreen(
             add(ChoiceOption("موتور پخش این دسته…") { engineMenuGroup = menuGroup })
         }
         NovaChoiceDialog(title = menuGroup, options = menuOptions, onDismiss = { groupMenu = null })
+    }
+
+    var showMyCategories by remember { mutableStateOf(false) }
+    var allGroups by remember { mutableStateOf<List<String>>(emptyList()) }
+    val myPlaylist = activePlaylist
+    if (showMyCategories && myPlaylist != null) {
+        val editsStore = ChannelEditsStore.of(context)
+        var hidden by remember { mutableStateOf(editsStore.editsFor(myPlaylist.id).hiddenGroups) }
+        LaunchedEffect(myPlaylist.id) {
+            val result = channelsRepo.fetchChannels(myPlaylist, applyEdits = false)
+            if (result is ChannelRepository.Result.Success) {
+                allGroups = result.channels.map { it.group }.distinct().filter { it.isNotBlank() }
+            }
+        }
+        fun saveHidden(value: Set<String>) {
+            hidden = value
+            editsStore.update(myPlaylist.id) { it.copy(hiddenGroups = value) }
+        }
+        MyCategoriesDialog(
+            groups = allGroups,
+            hidden = hidden,
+            isPersian = isPersian,
+            onToggle = { saveHidden(if (it in hidden) hidden - it else hidden + it) },
+            onShowAll = { saveHidden(emptySet()) },
+            onDismiss = {
+                showMyCategories = false
+                reloadTrigger++
+            }
+        )
     }
 
     val engineGroup = engineMenuGroup
@@ -688,6 +732,10 @@ fun ChannelListScreen(
                                     .fillMaxHeight(),
                                 contentAlignment = Alignment.TopCenter
                             ) {
+                              Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Button(onClick = { showMyCategories = true }) {
+                                    Text(if (isPersian) "دسته‌های من" else "My categories")
+                                }
                                 CategoryColumn(
                                     entries = categoryEntries,
                                     selectedKey = selectedGroup,
@@ -704,8 +752,9 @@ fun ChannelListScreen(
                                     modifier = Modifier
                                         .widthIn(max = 620.dp)
                                         .fillMaxWidth()
-                                        .fillMaxHeight()
+                                        .weight(1f)
                                 )
+                              }
                             }
                         } else {
                             // ۲) با کلیک روی دسته: لیست کانال‌های همان دسته + پیش‌نمایش
@@ -863,6 +912,11 @@ private fun FloatingSidebar(
                         val towardContent = if (isRtl) Key.DirectionLeft else Key.DirectionRight
                         // If the target row is not composed (scrolled off, loading, empty list),
                         // requestFocus() throws; return false so default focus search handles the key.
+                        val backSide = if (isRtl) Key.DirectionRight else Key.DirectionLeft
+                        if (sideKeyBack && event.type == KeyEventType.KeyDown && event.key == backSide) {
+                            onBackClick()
+                            return@onPreviewKeyEvent true
+                        }
                         event.type == KeyEventType.KeyDown && event.key == towardContent &&
                             runCatching { contentTarget.requestFocus() }.isSuccess
                     }
@@ -1737,7 +1791,7 @@ private fun shortRegionOrGroup(group: String): String? {
     return if (trimmed.length <= 4) trimmed.uppercase(Locale.US) else null
 }
 
-private fun resolveLocalIpAddress(): String? {
+internal fun resolveLocalIpAddress(): String? {
     return runCatching {
         val interfaces = NetworkInterface.getNetworkInterfaces() ?: return null
         while (interfaces.hasMoreElements()) {
