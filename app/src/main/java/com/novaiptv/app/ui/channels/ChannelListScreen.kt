@@ -1,5 +1,6 @@
 package com.novaiptv.app.ui.channels
 
+import androidx.compose.ui.platform.LocalConfiguration
 import com.novaiptv.app.player.RemotePrefs
 import androidx.compose.material3.Button
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -310,6 +311,7 @@ fun ChannelListScreen(
     var focusChannelsTick by remember { mutableIntStateOf(0) }
     val firstChannelFocus = remember { FocusRequester() }
     val sidebarLiveFocus = remember { FocusRequester() }
+    val wideScreen = LocalConfiguration.current.screenWidthDp >= 840
     val sideKeyBack = remember { RemotePrefs.sideKeyBack(context) }
     var requestedContentFocusKey by remember { mutableStateOf<String?>(null) }
 
@@ -615,7 +617,7 @@ fun ChannelListScreen(
                     liveFocus = sidebarLiveFocus,
                     contentTarget = when {
                         uiState !is ChannelListUiState.Loaded -> actionFocus
-                        showChannels -> firstChannelFocus
+                        showChannels && !wideScreen -> firstChannelFocus
                         else -> selectedCategoryFocus
                     },
                     onSearchClick = onSearchClick,
@@ -725,11 +727,10 @@ fun ChannelListScreen(
                     }
 
                     is ChannelListUiState.Loaded -> {
-                        if (!showChannels) {
-                            // ۱) اول فقط لیست دسته‌ها، بدون کانال و پیش‌نمایش کنارش
+                        // تلویزیون و صفحهٔ پهن: سه ستون کنار هم (دسته‌ها، کانال‌ها، پیش‌نمایش)
+                        if (wideScreen || !showChannels) {
                             Box(
-                                modifier = Modifier
-                                    .weight(1f)
+                                modifier = (if (wideScreen) Modifier.width(230.dp) else Modifier.weight(1f))
                                     .fillMaxHeight(),
                                 contentAlignment = Alignment.TopCenter
                             ) {
@@ -750,6 +751,7 @@ fun ChannelListScreen(
                                         focusChannelsTick++
                                     },
                                     onLongPress = { key -> groupMenu = key },
+                                    onRowFocused = { showChannels = false },
                                     modifier = Modifier
                                         .widthIn(max = 620.dp)
                                         .fillMaxWidth()
@@ -757,8 +759,9 @@ fun ChannelListScreen(
                                 )
                               }
                             }
-                        } else {
-                            // ۲) با کلیک روی دسته: لیست کانال‌های همان دسته + پیش‌نمایش
+                        }
+                        if (wideScreen || showChannels) {
+                            // لیست کانال‌های دستهٔ انتخاب‌شده + پیش‌نمایش
                             Column(
                                 modifier = Modifier
                                     .weight(0.56f)
@@ -805,7 +808,10 @@ fun ChannelListScreen(
                                                 channel = channel,
                                                 isSelected = isSelected,
                                                 isFavorite = isFav,
-                                                onFocus = { focusedChannelIndex = index },
+                                                onFocus = {
+                                                    focusedChannelIndex = index
+                                                    showChannels = true
+                                                },
                                                 onClick = { openChannel(index) },
                                                 onToggleFavorite = {
                                                     coroutineScope.launch {
@@ -1036,6 +1042,7 @@ private fun CategoryColumn(
     startTarget: FocusRequester,
     onSelect: (String) -> Unit,
     onLongPress: (String) -> Unit,
+    onRowFocused: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
@@ -1055,6 +1062,7 @@ private fun CategoryColumn(
                 onLongClick = if (isSpecial) null else ({ onLongPress(entry.key) }),
                 modifier = (if (selected) Modifier.focusRequester(selectedFocus) else Modifier)
                     .focusProperties { start = startTarget }
+                    .onFocusChanged { if (it.isFocused) onRowFocused() }
             )
         }
     }
@@ -1090,7 +1098,7 @@ private fun CategoryRow(
         Text(
             text = text,
             style = MaterialTheme.typography.titleSmall.copy(
-                fontSize = 15.sp,
+                fontSize = 17.sp,
                 fontWeight = if (selected || isFocused) FontWeight.Bold else FontWeight.Medium,
                 textDirection = TextDirection.Content
             ),
