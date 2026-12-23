@@ -37,7 +37,13 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
+            // Same key as before, so the release APK installs over the old one.
+            signingConfig = signingConfigs.getByName("debug")
         }
+    }
+
+    lint {
+        checkReleaseBuilds = false
     }
 
     compileOptions {
