@@ -1,5 +1,7 @@
 package com.novaiptv.app.ui.components
 
+import com.novaiptv.app.player.RemotePrefs
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -57,8 +59,6 @@ private val TextSoft = Color(0xFFB0C4D8)
 
 private const val CHOICE_PAGE_JUMP = 8
 
-/** مدت نگه‌داشتن OK برای باز شدن منو (میلی‌ثانیه). برای تغییر زمان فقط همین عدد را عوض کنید. */
-const val LONG_PRESS_MS = 1500L
 
 // ───────────────────────── Long press ─────────────────────────
 
@@ -70,10 +70,12 @@ const val LONG_PRESS_MS = 1500L
 @Composable
 fun Modifier.longOkPress(
     enabled: Boolean = true,
-    thresholdMs: Long = LONG_PRESS_MS,
+    thresholdMs: Long? = null,
     onLongPress: () -> Unit,
 ): Modifier {
     var fired by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val holdMs = thresholdMs ?: remember { RemotePrefs.longPressMs(context) }
     val latest by rememberUpdatedState(onLongPress)
     if (!enabled) return this
 
@@ -95,7 +97,7 @@ fun Modifier.longOkPress(
                 KeyEventType.KeyDown -> {
                     val native = event.nativeKeyEvent
                     if (!fired && native.repeatCount > 0 &&
-                        native.eventTime - native.downTime >= thresholdMs
+                        native.eventTime - native.downTime >= holdMs
                     ) {
                         fired = true
                         latest()
