@@ -13,11 +13,13 @@
         android:required="false" />
 
     <application
+        android:name=".NovaIptvApplication"
+        android:localeConfig="@xml/locales_config"
         android:allowBackup="false"
         android:banner="@drawable/tv_banner"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.Material.NoActionBar"
+        android:theme="@style/Theme.NovaIptv"
         android:usesCleartextTraffic="true"
         tools:ignore="UnusedAttribute">
 
@@ -33,6 +35,16 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- ذخیره زبان انتخابی در اندروید 12 و پایین‌تر -->
+        <service
+            android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"
+            android:enabled="false"
+            android:exported="false">
+            <meta-data
+                android:name="autoStoreLocales"
+                android:value="true" />
+        </service>
 
     </application>
 
