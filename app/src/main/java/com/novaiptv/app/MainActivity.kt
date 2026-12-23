@@ -189,7 +189,7 @@ class MainActivity : AppCompatActivity() {
             ) {
                 NovaIptvTheme {
                     val crash = crashText
-                    if (crash != null && BuildConfig.DEBUG) {
+                    if (crash != null) {
                         CrashScreen(
                             text = crash,
                             onDismiss = {
