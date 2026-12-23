@@ -222,7 +222,7 @@ private fun <T> cycle(list: List<T>, current: T, delta: Int): T {
  * در حالت راست‌به‌چپ جهت چپ/راست برعکس می‌شود تا با جهت نمایش هماهنگ باشد.
  */
 @Composable
-private fun OptionRow(
+internal fun OptionRow(
     title: String,
     subtitle: String,
     value: String,

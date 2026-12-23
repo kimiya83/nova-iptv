@@ -129,6 +129,9 @@ fun SettingsHost(
     } else if (tile.id == "playback") {
         BackHandler { current = null }
         PlaybackSettingsScreen()
+    } else if (tile.id == "remote") {
+        BackHandler { current = null }
+        RemoteSettingsScreen()
     } else {
         BackHandler { current = null }
         SettingsPlaceholderScreen(tile = tile, onBack = { current = null })

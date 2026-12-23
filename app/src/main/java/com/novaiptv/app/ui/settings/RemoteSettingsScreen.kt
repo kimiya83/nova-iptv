@@ -1,20 +1,78 @@
-package com.novaiptv.app.player
+package com.novaiptv.app.ui.settings
 
-import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.novaiptv.app.player.RemotePrefs
 
-/** تنظیمات ریموت (کاشی «کنترل تلویزیون»). */
-object RemotePrefs {
-    val longPressOptions = listOf(600L, 1000L, 1500L)
+@Composable
+fun RemoteSettingsScreen() {
+    val context = LocalContext.current
+    var longMs by remember { mutableStateOf(RemotePrefs.longPressMs(context)) }
+    var sideBack by remember { mutableStateOf(RemotePrefs.sideKeyBack(context)) }
+    var reverse by remember { mutableStateOf(RemotePrefs.reverseZap(context)) }
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
 
-    private fun prefs(context: Context) =
-        context.applicationContext.getSharedPreferences("remote_prefs", Context.MODE_PRIVATE)
-
-    fun longPressMs(context: Context): Long = prefs(context).getLong("long_press_ms", 600L)
-    fun setLongPressMs(context: Context, value: Long) = prefs(context).edit().putLong("long_press_ms", value).apply()
-
-    fun sideKeyBack(context: Context): Boolean = prefs(context).getBoolean("side_key_back", true)
-    fun setSideKeyBack(context: Context, value: Boolean) = prefs(context).edit().putBoolean("side_key_back", value).apply()
-
-    fun reverseZap(context: Context): Boolean = prefs(context).getBoolean("reverse_zap", false)
-    fun setReverseZap(context: Context, value: Boolean) = prefs(context).edit().putBoolean("reverse_zap", value).apply()
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF0D1B2A))
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 48.dp, vertical = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Text("کنترل تلویزیون  Remote & Controls", color = Color.White, fontSize = 28.sp)
+        OptionRow(
+            title = "مدت نگه‌داشتن OK",
+            subtitle = "برای باز شدن منوی ویرایش",
+            value = "${longMs / 1000.0} ثانیه",
+            onChange = { delta ->
+                val list = RemotePrefs.longPressOptions
+                longMs = list[(list.indexOf(longMs).coerceAtLeast(0) + delta + list.size) % list.size]
+                RemotePrefs.setLongPressMs(context, longMs)
+            },
+            modifier = Modifier.focusRequester(first),
+        )
+        OptionRow(
+            title = "برگشت با دکمه‌ی جهت",
+            subtitle = "فارسی: دکمه‌ی راست، انگلیسی: دکمه‌ی چپ (Back همیشه کار می‌کند)",
+            value = if (sideBack) "روشن" else "خاموش",
+            onChange = {
+                sideBack = !sideBack
+                RemotePrefs.setSideKeyBack(context, sideBack)
+            },
+        )
+        OptionRow(
+            title = "عوض کردن کانال با بالا و پایین",
+            subtitle = "در پخش تمام‌صفحه",
+            value = if (reverse) "برعکس" else "معمولی",
+            onChange = {
+                reverse = !reverse
+                RemotePrefs.setReverseZap(context, reverse)
+            },
+        )
+        Text(
+            "OK / Menu / Info / Play: نوار پخش\nNext / Previous: کانال بعدی و قبلی\nنگه‌داشتن OK: ویرایش دسته یا مورد علاقه",
+            color = Color(0xFFB0C4D8), fontSize = 16.sp,
+        )
+    }
 }
