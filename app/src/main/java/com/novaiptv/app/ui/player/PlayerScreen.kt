@@ -1,5 +1,7 @@
 package com.novaiptv.app.ui.player
 
+import com.novaiptv.app.player.RemotePrefs
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import android.app.Activity
 import android.app.PictureInPictureParams
 import android.content.Context
@@ -196,6 +198,10 @@ fun PlayerScreen(
         ConfigurationCompat.getLocales(context.resources.configuration).get(0)?.language == "fa"
     }
     val appLayoutDirection = LocalLayoutDirection.current
+    val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+    val sideKeyBack = remember { RemotePrefs.sideKeyBack(context) }
+    val zapStep = remember { if (RemotePrefs.reverseZap(context)) -1 else 1 }
+    val backSideKey = if (appLayoutDirection == LayoutDirection.Rtl) Key.DirectionRight else Key.DirectionLeft
 
     var channelIndex by remember {
         mutableIntStateOf(startIndex.coerceIn(0, maxOf(channels.size - 1, 0)))
@@ -649,13 +655,27 @@ fun PlayerScreen(
             .onKeyEvent { e ->
                 if (e.type != KeyEventType.KeyDown) {
                     false
+                } else if (!showInfo && sideKeyBack && e.key == backSideKey) {
+                    backDispatcher?.onBackPressed()
+                    true
+                } else if (!showInfo && sideKeyBack && (e.key == Key.DirectionLeft || e.key == Key.DirectionRight)) {
+                    changeSource(+1)
+                    true
                 } else if (!showInfo) {
                     when (e.key) {
                         Key.DirectionUp, Key.ChannelUp -> {
-                            changeChannel(+1)
+                            changeChannel(zapStep)
                             true
                         }
                         Key.DirectionDown, Key.ChannelDown -> {
+                            changeChannel(-zapStep)
+                            true
+                        }
+                        Key.MediaNext -> {
+                            changeChannel(+1)
+                            true
+                        }
+                        Key.MediaPrevious -> {
                             changeChannel(-1)
                             true
                         }
@@ -668,7 +688,8 @@ fun PlayerScreen(
                             selectBackend(all[(preferredBackend.ordinal + 1) % all.size])
                             true
                         }
-                        Key.DirectionCenter, Key.Enter -> {
+                        // Google TV remotes and the phone remote have no channel keys on some models.
+                        Key.DirectionCenter, Key.Enter, Key.Menu, Key.Info, Key.MediaPlayPause -> {
                             pokeHud()
                             true
                         }
