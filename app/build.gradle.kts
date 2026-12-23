@@ -5,55 +5,38 @@ plugins {
 }
 
 android {
-    namespace = "com.novaiptv.app"
-    compileSdk = 34
+    namespace = "com.example.iptv"
+    compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.novaiptv.app"
-        minSdk = 24
-        targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
-    }
+        applicationId = "com.example.iptv"
+        minSdk = 26
+        targetSdk = 35
+        versionCode = 2 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
+        versionName = "0.6.4"
 
-    val keystorePassword = System.getenv("KEYSTORE_PASSWORD")
+        ndk {
+            // Keep APK smaller on GitHub Actions / devices
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
+    }
 
     signingConfigs {
-        if (!keystorePassword.isNullOrEmpty()) {
-            create("release") {
-                storeFile = file("release.jks")
-                storePassword = keystorePassword
+        getByName("debug") {
+            // Fixed key from GitHub Secrets, so a new APK installs over the old one.
+            val keystore = System.getenv("KEYSTORE_FILE")
+            if (!keystore.isNullOrBlank()) {
+                storeFile = file(keystore)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
                 keyAlias = "nova"
-                keyPassword = keystorePassword
+                keyPassword = System.getenv("KEYSTORE_PASSWORD")
             }
-        }
-    }
-
-    // One APK per CPU type, so each carries only its own VLC native libraries.
-    splits {
-        abi {
-            isEnable = true
-            reset()
-            include("arm64-v8a", "armeabi-v7a")
-            isUniversalApk = false
-        }
-    }
-
-    packaging {
-        jniLibs {
-            useLegacyPackaging = true
         }
     }
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.findByName("release")
-            isMinifyEnabled = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-        }
-        debug {
-            isMinifyEnabled = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            isMinifyEnabled = false
         }
     }
 
@@ -68,34 +51,41 @@ android {
 
     buildFeatures {
         compose = true
-        buildConfig = true
+    }
+
+    packaging {
+        jniLibs {
+            // Avoid conflicts between libvlc and libmpv native libs
+            useLegacyPackaging = true
+            pickFirsts += listOf(
+                "**/libc++_shared.so",
+                "**/libjsc.so",
+                "**/libmpv.so"
+            )
+        }
+        resources {
+            pickFirsts += listOf("META-INF/**")
+        }
     }
 }
 
 dependencies {
-    implementation("androidx.core:core-ktx:1.13.1")
-    implementation("androidx.appcompat:appcompat:1.7.0")
-    implementation("androidx.datastore:datastore-preferences:1.1.1")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
-    implementation("androidx.activity:activity-compose:1.9.3")
-
-    val composeBom = platform("androidx.compose:compose-bom:2024.09.03")
+    val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
     implementation(composeBom)
     implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.ui:ui-graphics")
-    implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-extended")
+    implementation("androidx.activity:activity-compose:1.9.3")
+    implementation("androidx.navigation:navigation-compose:2.8.5")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 
+    val media3Version = "1.5.1"
+    implementation("androidx.media3:media3-exoplayer:$media3Version")
+    implementation("androidx.media3:media3-exoplayer-hls:$media3Version")
+    implementation("androidx.media3:media3-ui:$media3Version")
+
+    // Real VLC engine
     implementation("org.videolan.android:libvlc-all:3.6.0")
-    implementation("androidx.media3:media3-exoplayer:1.4.1")
-    implementation("androidx.media3:media3-exoplayer-hls:1.4.1")
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("io.coil-kt:coil-compose:2.7.0")
 
-    testImplementation("junit:junit:4.13.2")
-
-    debugImplementation("androidx.compose.ui:ui-tooling")
-    debugImplementation("androidx.compose.ui:ui-test-manifest")
+    // Native MPV engine (libmpv); v0.4.1 keeps compileSdk 35 compatibility.
+    implementation("dev.jdtech.mpv:libmpv:0.4.1")
 }
