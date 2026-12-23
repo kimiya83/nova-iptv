@@ -610,6 +610,7 @@ fun ChannelListScreen(
                 horizontalArrangement = Arrangement.spacedBy(18.dp)
             ) {
                 FloatingSidebar(
+                    onSideBack = if (sideKeyBack) onBackClick else null,
                     isRtl = isRtl,
                     liveFocus = sidebarLiveFocus,
                     contentTarget = when {
@@ -872,6 +873,7 @@ private fun FloatingSidebar(
     isRtl: Boolean,
     liveFocus: FocusRequester,
     contentTarget: FocusRequester,
+    onSideBack: (() -> Unit)?,
     onSearchClick: () -> Unit,
     onLiveClick: () -> Unit,
     onGuideClick: () -> Unit,
@@ -913,8 +915,8 @@ private fun FloatingSidebar(
                         // If the target row is not composed (scrolled off, loading, empty list),
                         // requestFocus() throws; return false so default focus search handles the key.
                         val backSide = if (isRtl) Key.DirectionRight else Key.DirectionLeft
-                        if (sideKeyBack && event.type == KeyEventType.KeyDown && event.key == backSide) {
-                            onBackClick()
+                        if (onSideBack != null && event.type == KeyEventType.KeyDown && event.key == backSide) {
+                            onSideBack()
                             return@onPreviewKeyEvent true
                         }
                         event.type == KeyEventType.KeyDown && event.key == towardContent &&
