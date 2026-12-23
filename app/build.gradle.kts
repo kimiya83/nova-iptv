@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.example.iptv"
+    namespace = "com.novaiptv.app"
     compileSdk = 35
 
     defaultConfig {
@@ -51,16 +51,14 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     packaging {
         jniLibs {
-            // Avoid conflicts between libvlc and libmpv native libs
             useLegacyPackaging = true
             pickFirsts += listOf(
-                "**/libc++_shared.so",
-                "**/libjsc.so",
-                "**/libmpv.so"
+                "**/libc++_shared.so"
             )
         }
         resources {
@@ -73,12 +71,26 @@ dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
     implementation(composeBom)
     implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.ui:ui-tooling-preview")
+    debugImplementation("androidx.compose.ui:ui-tooling")
+    implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-extended")
+
+    implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.activity:activity-compose:1.9.3")
-    implementation("androidx.navigation:navigation-compose:2.8.5")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
+    implementation("androidx.datastore:datastore-preferences:1.1.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("io.coil-kt:coil-compose:2.7.0")
+
     val media3Version = "1.5.1"
+    implementation("androidx.media3:media3-common:$media3Version")
+    implementation("androidx.media3:media3-datasource:$media3Version")
     implementation("androidx.media3:media3-exoplayer:$media3Version")
     implementation("androidx.media3:media3-exoplayer-hls:$media3Version")
     implementation("androidx.media3:media3-ui:$media3Version")
@@ -86,6 +98,6 @@ dependencies {
     // Real VLC engine
     implementation("org.videolan.android:libvlc-all:3.6.0")
 
-    // Native MPV engine (libmpv); v0.4.1 keeps compileSdk 35 compatibility.
-    implementation("dev.jdtech.mpv:libmpv:0.4.1")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }
