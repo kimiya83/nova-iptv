@@ -19,7 +19,8 @@ data class SavedChannel(
     val name: String,
     val url: String,
     val group: String = "",
-    val savedAt: Long = 0L
+    val savedAt: Long = 0L,
+    val logo: String = ""
 )
 
 class UserDataRepository(context: Context) {
@@ -58,7 +59,8 @@ class UserDataRepository(context: Context) {
                         name = channel.name,
                         url = channel.url,
                         group = channel.group,
-                        savedAt = System.currentTimeMillis()
+                        savedAt = System.currentTimeMillis(),
+                        logo = channel.logo.orEmpty()
                     )
                     listOf(entry) + current
                 }
@@ -79,7 +81,8 @@ class UserDataRepository(context: Context) {
                 name = channel.name,
                 url = channel.url,
                 group = channel.group,
-                savedAt = System.currentTimeMillis()
+                savedAt = System.currentTimeMillis(),
+                logo = channel.logo.orEmpty()
             )
             val filtered = _history.value.filterNot {
                 it.playlistId == playlistId && it.url == channel.url
@@ -181,7 +184,8 @@ class UserDataRepository(context: Context) {
                         name = obj.optString("name"),
                         url = url,
                         group = obj.optString("group"),
-                        savedAt = obj.optLong("savedAt", 0L)
+                        savedAt = obj.optLong("savedAt", 0L),
+                        logo = obj.optString("logo")
                     )
                 )
             }
@@ -237,6 +241,7 @@ class UserDataRepository(context: Context) {
                         put("url", SecretStore.encrypt(item.url))
                         put("group", item.group)
                         put("savedAt", item.savedAt)
+                        put("logo", item.logo)
                     }
                 )
             }
