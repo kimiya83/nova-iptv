@@ -14,10 +14,15 @@ android {
         targetSdk = 35
         versionCode = 2 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
         versionName = "0.6.4"
+    }
 
-        ndk {
-            // Keep APK smaller on GitHub Actions / devices
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+    // One APK per CPU type, so each download is about half the size.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("armeabi-v7a", "arm64-v8a")
+            isUniversalApk = false
         }
     }
 
