@@ -69,6 +69,8 @@ import com.novaiptv.app.ui.sports.SportsScreen
 import com.novaiptv.app.ui.theme.NovaIptvTheme
 import com.novaiptv.app.ui.vod.VodNavState
 import com.novaiptv.app.ui.vod.VodScreen
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 private enum class Screen {
@@ -126,7 +128,7 @@ class MainActivity : AppCompatActivity() {
             var selectedChannelTitle by rememberSaveable { mutableStateOf("") }
             var selectedChannelUrl by rememberSaveable { mutableStateOf("") }
             var playerBackend by remember { mutableStateOf(PlayerPrefs.getBackend(applicationContext)) }
-            var continueLoading by remember { mutableStateOf(false) }
+            var continueJob by remember { mutableStateOf<Job?>(null) }
             var crashText by remember { mutableStateOf(crashPrefs.getString("last", null)) }
 
             var playerQueue by remember { mutableStateOf<List<QueueItem>>(emptyList()) }
@@ -148,6 +150,18 @@ class MainActivity : AppCompatActivity() {
                         userDataRepository.addToHistory(item.playlistId, item.channel)
                     }
                 }
+            }
+
+            continueJob?.let { job ->
+                val cancel = {
+                    job.cancel()
+                    continueJob = null
+                }
+                NovaChoiceDialog(
+                    title = "در حال بارگذاری…  Loading…",
+                    options = listOf(ChoiceOption("لغو  Cancel") { cancel() }),
+                    onDismiss = { cancel() }
+                )
             }
 
             var askExit by remember { mutableStateOf(false) }
@@ -189,7 +203,7 @@ class MainActivity : AppCompatActivity() {
             ) {
                 NovaIptvTheme {
                     val crash = crashText
-                    if (crash != null && BuildConfig.DEBUG) {
+                    if (crash != null) {
                         CrashScreen(
                             text = crash,
                             onDismiss = {
@@ -275,16 +289,16 @@ class MainActivity : AppCompatActivity() {
                                     lastChannelName = history.firstOrNull()?.name,
                                     onContinueClick = {
                                         val last = history.firstOrNull()
-                                        if (last != null && !continueLoading) {
-                                            continueLoading = true
-                                            coroutineScope.launch {
+                                        if (last != null && continueJob == null) {
+                                            continueJob = coroutineScope.launch {
                                                 var queue = listOf(
                                                     QueueItem(
                                                         last.playlistId,
                                                         Channel(
                                                             name = last.name,
                                                             url = last.url,
-                                                            group = last.group
+                                                            group = last.group,
+                                                            logo = last.logo
                                                         )
                                                     )
                                                 )
@@ -301,7 +315,8 @@ class MainActivity : AppCompatActivity() {
                                                         }
                                                     }
                                                 }
-                                                continueLoading = false
+                                                ensureActive()
+                                                continueJob = null
                                                 playQueue(Screen.HOME, queue, index)
                                             }
                                         }
@@ -486,7 +501,7 @@ class MainActivity : AppCompatActivity() {
                                         val queue = saved.map {
                                             QueueItem(
                                                 it.playlistId,
-                                                Channel(name = it.name, url = it.url, group = it.group)
+                                                Channel(name = it.name, url = it.url, group = it.group, logo = it.logo)
                                             )
                                         }
                                         playQueue(
@@ -578,7 +593,7 @@ class MainActivity : AppCompatActivity() {
                             Screen.PLAYER -> {
                                 if (selectedChannelUrl.isNotEmpty()) {
                                     val queue = playerQueue
-                                    val playerChannels = remember(queue, selectedChannelUrl) {
+                                    val playerChannels = remember(queue, if (queue.isEmpty()) selectedChannelUrl else "") {
                                         if (queue.isNotEmpty()) {
                                             val editsStore = ChannelEditsStore.of(applicationContext)
                                             buildPlayerChannels(
@@ -653,6 +668,9 @@ class MainActivity : AppCompatActivity() {
                                         },
                                         onChannelChanged = { index ->
                                             queue.getOrNull(index)?.let { item ->
+                                                // Survives Activity re-creation.
+                                                selectedChannelTitle = item.channel.name
+                                                selectedChannelUrl = item.channel.url
                                                 coroutineScope.launch {
                                                     userDataRepository.addToHistory(
                                                         item.playlistId,
