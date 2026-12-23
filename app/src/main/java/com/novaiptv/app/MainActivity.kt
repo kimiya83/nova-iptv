@@ -1,5 +1,7 @@
 package com.novaiptv.app
 
+import com.novaiptv.app.ui.components.ChoiceOption
+import com.novaiptv.app.ui.components.NovaChoiceDialog
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -146,6 +148,19 @@ class MainActivity : AppCompatActivity() {
                         userDataRepository.addToHistory(item.playlistId, item.channel)
                     }
                 }
+            }
+
+            var askExit by remember { mutableStateOf(false) }
+            BackHandler(enabled = currentScreen == Screen.HOME) { askExit = true }
+            if (askExit) {
+                NovaChoiceDialog(
+                    title = "خارج می‌شوید؟  Exit?",
+                    options = listOf(
+                        ChoiceOption("ماندن  Stay") { askExit = false },
+                        ChoiceOption("خروج  Exit") { finish() }
+                    ),
+                    onDismiss = { askExit = false }
+                )
             }
 
             BackHandler(enabled = currentScreen != Screen.HOME) {
