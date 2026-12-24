@@ -1,6 +1,7 @@
 package com.novaiptv.app
 
 import android.app.Application
+import com.novaiptv.app.ui.theme.NovaPalette
 import java.io.PrintWriter
 import java.io.StringWriter
 
@@ -8,6 +9,7 @@ class NovaIptvApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        NovaPalette.load(this)
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
             runCatching {

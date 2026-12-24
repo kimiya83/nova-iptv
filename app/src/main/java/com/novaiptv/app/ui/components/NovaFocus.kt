@@ -1,5 +1,6 @@
 package com.novaiptv.app.ui.components
 
+import com.novaiptv.app.ui.theme.nova
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -29,7 +30,7 @@ import com.novaiptv.app.ui.theme.NovaCyan
 import com.novaiptv.app.ui.theme.NovaCyanBright
 import com.novaiptv.app.ui.theme.NovaSurfaceFocused
 
-internal val NovaNeonCyan = Color(0xFF00D2EC)
+internal val NovaNeonCyan get() = nova(0xFF00D2EC)
 internal const val FocusAnimationMillis = 150
 private const val FocusedScale = 1.08f
 

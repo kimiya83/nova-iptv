@@ -108,6 +108,15 @@ class UserDataRepository(context: Context) {
         }
     }
 
+    suspend fun removeFromHistory(playlistId: String, url: String) = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            ensureLoadedLocked()
+            val next = _history.value.filterNot { it.playlistId == playlistId && it.url == url }
+            writeStateToDisk(_favorites.value, next)
+            _history.value = next
+        }
+    }
+
     suspend fun removeFavoritesOfPlaylist(playlistId: String) = withContext(Dispatchers.IO) {
         mutex.withLock {
             ensureLoadedLocked()

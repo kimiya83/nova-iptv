@@ -1,5 +1,6 @@
 package com.novaiptv.app.ui.home
 
+import com.novaiptv.app.ui.theme.nova
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
@@ -92,7 +93,7 @@ private const val DemoExpiryMillis = 1799366400000L // 18 Dey 1405 / 08 Jan 2027
 private const val DemoDaysLeft = 23
 private const val DemoIp = "185.20.14.88"
 private const val DemoMaskedIp = "185.20.xx.xx"
-private val NovaDisconnectedColor = Color(0xFFFF5252)
+private val NovaDisconnectedColor get() = nova(0xFFFF5252)
 
 @Composable
 fun HomeScreen(
@@ -215,7 +216,7 @@ fun HomeScreen(
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
-                                Color(0xFF040811),
+                                nova(0xFF040811),
                                 NovaBackgroundElevated,
                                 NovaBackground
                             )

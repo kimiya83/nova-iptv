@@ -1,5 +1,6 @@
 package com.novaiptv.app.ui.settings
 
+import com.novaiptv.app.ui.theme.nova
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -51,12 +52,12 @@ import com.novaiptv.app.player.QualityPrefs
 import com.novaiptv.app.player.VlcEngine
 import com.novaiptv.app.ui.components.novaFocusSurface
 
-private val Cyan = Color(0xFF00D4F0)
-private val BgTop = Color(0xFF050B14)
-private val BgBottom = Color(0xFF0D1B2A)
-private val CardNormal = Color(0xFF0E2236)
-private val CardBorder = Color(0xFF1E3A55)
-private val TextSecondary = Color(0xFFB0C4D8)
+private val Cyan get() = nova(0xFF00D4F0)
+private val BgTop get() = nova(0xFF050B14)
+private val BgBottom get() = nova(0xFF0D1B2A)
+private val CardNormal get() = nova(0xFF0E2236)
+private val CardBorder get() = nova(0xFF1E3A55)
+private val TextSecondary get() = nova(0xFFB0C4D8)
 
 /**
  * صفحه «پخش و تصویر». هر تغییر همان لحظه ذخیره می‌شود و روی پخش بعدی اعمال می‌شود.

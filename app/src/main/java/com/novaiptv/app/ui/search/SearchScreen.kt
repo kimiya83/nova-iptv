@@ -1,5 +1,6 @@
 package com.novaiptv.app.ui.search
 
+import com.novaiptv.app.ui.theme.nova
 import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -97,7 +98,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val NeonCyanAccent = Color(0xFF00E5FF)
+private val NeonCyanAccent get() = nova(0xFF00E5FF)
 private const val SEARCH_DEBOUNCE_MS = 250L
 private const val MAX_SEARCH_RESULTS = 200
 

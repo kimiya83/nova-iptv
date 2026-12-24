@@ -1,5 +1,6 @@
 package com.novaiptv.app.ui.player
 
+import com.novaiptv.app.ui.theme.nova
 import com.novaiptv.app.player.RemotePrefs
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import android.app.Activity
@@ -150,13 +151,13 @@ data class PlayerChannel(
 
 private val AUTO_RETRY_DELAYS_MS = longArrayOf(2000L, 4000L, 8000L, 15000L, 30000L)
 
-private val HudNeonCyan = Color(0xFF00F0FF)
-private val HudLiveGreen = Color(0xFF22FF66)
-private val HudDisconnectedRed = Color(0xFFFF5252)
-private val HudGoldStar = Color(0xFFFFD600)
-private val HudDvrRed = Color(0xFFE53935)
-private val HudPillDark = Color(0xB3091624)
-private val HudPillBorder = Color(0x33FFFFFF)
+private val HudNeonCyan get() = nova(0xFF00F0FF)
+private val HudLiveGreen get() = nova(0xFF22FF66)
+private val HudDisconnectedRed get() = nova(0xFFFF5252)
+private val HudGoldStar get() = nova(0xFFFFD600)
+private val HudDvrRed get() = nova(0xFFE53935)
+private val HudPillDark get() = nova(0xB3091624)
+private val HudPillBorder get() = nova(0x33FFFFFF)
 
 private enum class PlayerDialog {
     EPG,
@@ -1053,8 +1054,8 @@ private fun PlayerHudOverlay(
                     Brush.verticalGradient(
                         colors = listOf(
                             Color.Transparent,
-                            Color(0xA6030912),
-                            Color(0xEB02060D)
+                            nova(0xA6030912),
+                            nova(0xEB02060D)
                         )
                     )
                 )
@@ -1090,7 +1091,7 @@ private fun PlayerHudOverlay(
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(Color(0x660B4A27))
+                        .background(nova(0x660B4A27))
                         .border(1.dp, HudLiveGreen.copy(alpha = 0.7f), RoundedCornerShape(50))
                         .padding(horizontal = 12.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1104,7 +1105,7 @@ private fun PlayerHudOverlay(
                     )
                     Text(
                         text = if (isPersian) "پخش زنده" else "LIVE",
-                        color = Color(0xFFA7FFCA),
+                        color = nova(0xFFA7FFCA),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -1148,7 +1149,7 @@ private fun PlayerHudOverlay(
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(6.dp))
-                                        .background(Color(0x99202B38))
+                                        .background(nova(0x99202B38))
                                         .border(1.dp, HudPillBorder, RoundedCornerShape(6.dp))
                                         .padding(horizontal = 8.dp, vertical = 3.dp)
                                 ) {
@@ -1257,7 +1258,7 @@ private fun PlayerHudOverlay(
                                 .weight(1f)
                                 .height(6.dp)
                                 .clip(CircleShape)
-                                .background(Color(0x33FFFFFF)),
+                                .background(nova(0x33FFFFFF)),
                             contentAlignment = Alignment.CenterStart
                         ) {
                             Box(
@@ -1272,7 +1273,7 @@ private fun PlayerHudOverlay(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
-                                .background(Color(0x66111F2E))
+                                .background(nova(0x66111F2E))
                                 .border(1.dp, HudPillBorder, RoundedCornerShape(6.dp))
                                 .padding(horizontal = 8.dp, vertical = 2.dp)
                         ) {
@@ -1364,7 +1365,7 @@ private fun ChannelHudLogo(title: String, logoUrl: String) {
         modifier = Modifier
             .size(48.dp)
             .clip(shape)
-            .background(Color(0x9912243A))
+            .background(nova(0x9912243A))
             .border(1.dp, HudPillBorder, shape),
         contentAlignment = Alignment.Center
     ) {
@@ -1439,7 +1440,7 @@ private fun HudActionItem(
                 }
             }
             .clip(shape)
-            .background(if (isFocused) Color(0x66062D3E) else Color.Transparent, shape)
+            .background(if (isFocused) nova(0x66062D3E) else Color.Transparent, shape)
             .border(if (isFocused) 2.dp else 0.dp, borderColor, shape)
             .clickable(
                 interactionSource = interactionSource,
@@ -1460,7 +1461,7 @@ private fun HudActionItem(
         if (label.isNotEmpty()) {
             Text(
                 text = label,
-                color = if (isFocused) Color.White else Color(0xFFE6EEF8),
+                color = if (isFocused) Color.White else nova(0xFFE6EEF8),
                 fontSize = 14.sp,
                 fontWeight = if (isFocused) FontWeight.Bold else FontWeight.Medium,
                 maxLines = 1
@@ -1484,7 +1485,7 @@ private fun HudDvrItem(
         modifier = modifier
             .scale(scale)
             .clip(shape)
-            .background(if (isFocused) Color(0x55E53935) else Color.Transparent, shape)
+            .background(if (isFocused) nova(0x55E53935) else Color.Transparent, shape)
             .border(if (isFocused) 2.dp else 0.dp, if (isFocused) HudNeonCyan else Color.Transparent, shape)
             .clickable(
                 interactionSource = interactionSource,

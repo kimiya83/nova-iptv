@@ -1,5 +1,6 @@
 package com.novaiptv.app.ui.settings
 
+import com.novaiptv.app.ui.theme.nova
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -62,13 +63,13 @@ import androidx.compose.ui.unit.sp
 import com.novaiptv.app.ui.components.novaFocusSurface
 
 // ───────────────────────── Colors ─────────────────────────
-private val Cyan = Color(0xFF00D4F0)
-private val BgTop = Color(0xFF050B14)
-private val BgBottom = Color(0xFF0D1B2A)
-private val CardNormal = Color(0xFF0E2236)
-private val CardBorder = Color(0xFF1E3A55)
-private val TextSecondary = Color(0xFFB0C4D8)
-private val NewBadge = Color(0xFF22C55E)
+private val Cyan get() = nova(0xFF00D4F0)
+private val BgTop get() = nova(0xFF050B14)
+private val BgBottom get() = nova(0xFF0D1B2A)
+private val CardNormal get() = nova(0xFF0E2236)
+private val CardBorder get() = nova(0xFF1E3A55)
+private val TextSecondary get() = nova(0xFFB0C4D8)
+private val NewBadge get() = nova(0xFF22C55E)
 
 // ───────────────────────── Data ─────────────────────────
 
@@ -92,7 +93,7 @@ val settingsTiles: List<SettingsTile> = listOf(
     SettingsTile("language", "زبان و منطقه", "Language & Region", Icons.Filled.Language, inSimpleMode = true),
     SettingsTile("channels", "مدیریت کانال‌ها", "Channel Management", Icons.Filled.Tv),
     SettingsTile("playlists", "مدیریت لیست‌ها", "Playlist Management", Icons.AutoMirrored.Filled.PlaylistAdd, inSimpleMode = true),
-    SettingsTile("network", "شبکه و اتصال", "Network", Icons.Filled.Wifi),
+    SettingsTile("network", "اشتراک و شبکه", "Account & Network", Icons.Filled.Wifi, inSimpleMode = true),
     SettingsTile("performance", "عملکرد و سرعت", "Performance", Icons.Filled.Speed),
     SettingsTile("remote", "کنترل تلویزیون", "Remote & Controls", Icons.Filled.SettingsRemote),
     SettingsTile("sports", "ورزش", "Sports", Icons.Filled.EmojiEvents, isNew = true),
@@ -113,13 +114,25 @@ fun SettingsHost(
     onExit: () -> Unit,
     languageContent: @Composable (onBack: () -> Unit) -> Unit,
     channelManagementContent: @Composable (onBack: () -> Unit) -> Unit,
+    onOpenPlaylists: () -> Unit,
+    onOpenGuide: () -> Unit,
+    onOpenSports: () -> Unit,
+    onClearHistory: () -> Unit,
 ) {
     var current by remember { mutableStateOf<SettingsTile?>(null) }
     val tile = current
 
     if (tile == null) {
         BackHandler(onBack = onExit)
-        SettingsGridScreen(onTileClick = { current = it })
+        SettingsGridScreen(onTileClick = {
+            when (it.id) {
+                "playlists" -> onOpenPlaylists()
+                "epg" -> onOpenGuide()
+                "sports" -> onOpenSports()
+                else -> { current = it }
+            }
+            Unit
+        })
     } else if (tile.id == "language") {
         BackHandler { current = null }
         languageContent { current = null }
@@ -132,6 +145,21 @@ fun SettingsHost(
     } else if (tile.id == "remote") {
         BackHandler { current = null }
         RemoteSettingsScreen()
+    } else if (tile.id == "network") {
+        BackHandler { current = null }
+        AccountInfoScreen()
+    } else if (tile.id == "appearance") {
+        BackHandler { current = null }
+        AppearanceScreen()
+    } else if (tile.id == "privacy") {
+        BackHandler { current = null }
+        PrivacyScreen(onClearHistory)
+    } else if (tile.id == "performance") {
+        BackHandler { current = null }
+        PerformanceScreen()
+    } else if (tile.id == "about") {
+        BackHandler { current = null }
+        AboutScreen()
     } else {
         BackHandler { current = null }
         SettingsPlaceholderScreen(tile = tile, onBack = { current = null })

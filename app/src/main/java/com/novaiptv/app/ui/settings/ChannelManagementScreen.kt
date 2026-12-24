@@ -1,6 +1,9 @@
 package com.novaiptv.app.ui.settings
 
+import com.novaiptv.app.ui.theme.nova
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -77,18 +80,18 @@ import com.novaiptv.app.ui.components.parseBackend
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private val Cyan = Color(0xFF00D4F0)
-private val BgTop = Color(0xFF050B14)
-private val BgBottom = Color(0xFF0D1B2A)
-private val CardNormal = Color(0xFF0E2236)
-private val CardBorder = Color(0xFF1E3A55)
-private val TextSecondary = Color(0xFFB0C4D8)
-private val TagBackground = Color(0xFF2A4A66)
+private val Cyan get() = nova(0xFF00D4F0)
+private val BgTop get() = nova(0xFF050B14)
+private val BgBottom get() = nova(0xFF0D1B2A)
+private val CardNormal get() = nova(0xFF0E2236)
+private val CardBorder get() = nova(0xFF1E3A55)
+private val TextSecondary get() = nova(0xFFB0C4D8)
+private val TagBackground get() = nova(0xFF2A4A66)
 
 /** هر بار فشردن دکمه چپ/راست در لیست‌های ویرایش، این‌قدر ردیف می‌پرد. */
 private const val PAGE_JUMP = 8
 
-private enum class ManageView { MENU, CATEGORIES, CHANNELS, TRASH }
+private enum class ManageView { MENU, CATEGORIES, CHANNELS, TRASH, LONG_PRESS }
 
 private sealed interface RawState {
     data object Loading : RawState
@@ -231,7 +234,10 @@ fun ChannelManagementScreen(
                 onProvider = onOpenPlaylists,
                 onCategories = { view = ManageView.CATEGORIES },
                 onTrash = { view = ManageView.TRASH },
+                onLongPressMenu = { view = ManageView.LONG_PRESS },
             )
+        } else if (view == ManageView.LONG_PRESS) {
+            ChannelMenuSettings()
         } else {
             when (val state = rawState) {
                 RawState.Loading -> CenterMessage(text = "در حال دریافت لیست کانال‌ها…")
@@ -348,7 +354,7 @@ fun ChannelManagementScreen(
                         )
                     }
 
-                    ManageView.MENU -> Unit
+                    ManageView.MENU, ManageView.LONG_PRESS -> Unit
                 }
             }
         }
@@ -477,6 +483,7 @@ private fun ManageMenu(
     onProvider: () -> Unit,
     onCategories: () -> Unit,
     onTrash: () -> Unit,
+    onLongPressMenu: () -> Unit,
 ) {
     val first = remember { FocusRequester() }
     val context = LocalContext.current
@@ -486,6 +493,7 @@ private fun ManageMenu(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 64.dp, vertical = 32.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -534,6 +542,12 @@ private fun ManageMenu(
             title = "سطل بازیافت",
             subtitle = "بازیابی کانال‌های حذف‌شده",
             onClick = onTrash,
+        )
+        MenuCard(
+            icon = Icons.Filled.Edit,
+            title = "منوی فشار طولانی",
+            subtitle = "ترتیب و نمایش گزینه‌های منوی کانال",
+            onClick = onLongPressMenu,
         )
     }
 }
@@ -830,7 +844,7 @@ private fun UndoBar(
         modifier = modifier
             .padding(bottom = 20.dp)
             .clip(RoundedCornerShape(16.dp))
-            .background(Color(0xFF123550))
+            .background(nova(0xFF123550))
             .border(1.dp, CardBorder, RoundedCornerShape(16.dp))
             .padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -855,7 +869,7 @@ private fun ChoiceDialog(
             modifier = Modifier
                 .width(560.dp)
                 .clip(RoundedCornerShape(20.dp))
-                .background(Color(0xFF0A1625))
+                .background(nova(0xFF0A1625))
                 .border(1.dp, CardBorder, RoundedCornerShape(20.dp))
                 .padding(20.dp),
         ) {

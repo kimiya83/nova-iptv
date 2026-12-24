@@ -1,5 +1,6 @@
 package com.novaiptv.app.ui.settings
 
+import com.novaiptv.app.ui.theme.nova
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -35,7 +36,7 @@ fun RemoteSettingsScreen() {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF0D1B2A))
+            .background(nova(0xFF0D1B2A))
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 48.dp, vertical = 28.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -72,7 +73,7 @@ fun RemoteSettingsScreen() {
         )
         Text(
             "OK / Menu / Info / Play: نوار پخش\nNext / Previous: کانال بعدی و قبلی\nنگه‌داشتن OK: ویرایش دسته یا مورد علاقه",
-            color = Color(0xFFB0C4D8), fontSize = 16.sp,
+            color = nova(0xFFB0C4D8), fontSize = 16.sp,
         )
     }
 }

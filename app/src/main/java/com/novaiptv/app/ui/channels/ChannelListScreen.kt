@@ -1,5 +1,6 @@
 package com.novaiptv.app.ui.channels
 
+import com.novaiptv.app.ui.theme.nova
 import androidx.compose.ui.platform.LocalConfiguration
 import com.novaiptv.app.player.RemotePrefs
 import androidx.compose.material3.Button
@@ -161,24 +162,24 @@ import java.net.NetworkInterface
 import java.util.Locale
 import kotlin.math.abs
 
-private val NeonCyan = Color(0xFF00F0FF)
-private val NeonCyanSoft = Color(0xFF00C8E6)
-private val DeepBgTop = Color(0xFF020813)
-private val DeepBgMid = Color(0xFF061629)
-private val DeepBgBottom = Color(0xFF030A16)
-private val GlassCardBg = Color(0xCC06162A)
-private val GlassBorder = Color(0x5500D2EC)
-private val GoldStar = Color(0xFFFFD600)
-private val LiveGreen = Color(0xFF22FF66)
-private val DisconnectedRed = Color(0xFFFF5252)
+private val NeonCyan get() = nova(0xFF00F0FF)
+private val NeonCyanSoft get() = nova(0xFF00C8E6)
+private val DeepBgTop get() = nova(0xFF020813)
+private val DeepBgMid get() = nova(0xFF061629)
+private val DeepBgBottom get() = nova(0xFF030A16)
+private val GlassCardBg get() = nova(0xCC06162A)
+private val GlassBorder get() = nova(0x5500D2EC)
+private val GoldStar get() = nova(0xFFFFD600)
+private val LiveGreen get() = nova(0xFF22FF66)
+private val DisconnectedRed get() = nova(0xFFFF5252)
 
-private val BadgeColors = listOf(
-    Color(0xFFC40000),
-    Color(0xFF5327CC),
-    Color(0xFF008E1C),
-    Color(0xFF006EFF),
-    Color(0xFF0097A7),
-    Color(0xFFD84315)
+private val BadgeColors get() = listOf(
+    nova(0xFFC40000),
+    nova(0xFF5327CC),
+    nova(0xFF008E1C),
+    nova(0xFF006EFF),
+    nova(0xFF0097A7),
+    nova(0xFFD84315)
 )
 
 private const val GROUP_ALL = ""
@@ -276,6 +277,8 @@ fun ChannelListScreen(
     var selectedGroup by rememberSaveable { mutableStateOf(ListMemory.group) }
     var groupMenu by remember { mutableStateOf<String?>(null) }
     var engineMenuGroup by remember { mutableStateOf<String?>(null) }
+    var channelMenu by remember { mutableStateOf<Channel?>(null) }
+    val history by userRepo.history.collectAsState()
 
     var focusedChannelIndex by rememberSaveable { mutableIntStateOf(ListMemory.index) }
     // false = فقط لیست دسته‌ها، true = لیست کانال‌های دستهٔ انتخاب‌شده
@@ -473,10 +476,70 @@ fun ChannelListScreen(
         when {
             loaded == null -> emptyList()
             selectedGroup == GROUP_ALL -> loaded.channels
-            selectedGroup == GROUP_FAVORITES ->
-                loaded.channels.filter { it.isIn(activeFavoriteUrls) }
+            selectedGroup == GROUP_FAVORITES -> {
+                // ترتیب علاقه‌مندی‌ها جدا از ترتیب دسته‌ها ذخیره می‌شود
+                val order = ChannelEditsStore.of(context)
+                    .editsFor(loaded.playlist.id)
+                    .channelOrder[GROUP_FAVORITES]
+                    .orEmpty()
+                val rank = HashMap<String, Int>()
+                order.forEachIndexed { index, url -> rank[url] = index }
+                loaded.channels
+                    .filter { it.isIn(activeFavoriteUrls) }
+                    .sortedBy { rank[it.url] ?: Int.MAX_VALUE }
+            }
             else -> loaded.channels.filter { it.group == selectedGroup }
         }
+    }
+
+    val menuChannel = channelMenu
+    if (menuChannel != null && editPlaylistId != null) {
+        val menuUrls = listOf(menuChannel.url) + menuChannel.variants.map { it.url }
+        ChannelLongPressMenu(
+            channel = menuChannel,
+            playlistId = editPlaylistId,
+            groups = (uiState as? ChannelListUiState.Loaded)?.groups ?: emptyList(),
+            inHistory = history.any { it.playlistId == editPlaylistId && it.url in menuUrls },
+            canMove = selectedGroup != GROUP_ALL,
+            onMove = { move ->
+                val list = filteredChannels.toMutableList()
+                val from = list.indexOfFirst { it.url == menuChannel.url }
+                if (from >= 0) {
+                    val to = when (move) {
+                        ChannelMove.UP -> from - 1
+                        ChannelMove.DOWN -> from + 1
+                        ChannelMove.FIRST -> 0
+                        ChannelMove.LAST -> list.lastIndex
+                    }.coerceIn(0, list.lastIndex)
+                    list.add(to, list.removeAt(from))
+                    val urls = list.flatMap { ch -> listOf(ch.url) + ch.variants.map { it.url } }.distinct()
+                    ChannelEditsStore.of(context).update(editPlaylistId) {
+                        it.copy(channelOrder = it.channelOrder + (selectedGroup to urls))
+                    }
+                    focusedChannelIndex = to
+                    reloadTrigger++
+                }
+            },
+            onToggleFavorite = {
+                coroutineScope.launch {
+                    val favoriteUrls = menuUrls.filter { it in activeFavoriteUrls }
+                    if (favoriteUrls.isEmpty()) {
+                        userRepo.toggleFavorite(editPlaylistId, menuChannel)
+                    } else {
+                        favoriteUrls.forEach {
+                            userRepo.toggleFavorite(editPlaylistId, menuChannel.copy(url = it))
+                        }
+                    }
+                }
+            },
+            onRemoveHistory = {
+                coroutineScope.launch {
+                    menuUrls.forEach { userRepo.removeFromHistory(editPlaylistId, it) }
+                }
+            },
+            onChanged = { reloadTrigger++ },
+            onDismiss = { channelMenu = null }
+        )
     }
 
     LaunchedEffect(filteredChannels.size, selectedGroup) {
@@ -813,6 +876,7 @@ fun ChannelListScreen(
                                                     showChannels = true
                                                 },
                                                 onClick = { openChannel(index) },
+                                                onLongPress = { channelMenu = channel },
                                                 onToggleFavorite = {
                                                     coroutineScope.launch {
                                                         val added = if (isFav && channel.variants.isNotEmpty()) {
@@ -902,7 +966,7 @@ private fun FloatingSidebar(
             .clip(shape)
             .background(
                 Brush.verticalGradient(
-                    listOf(Color(0xD9081B33), Color(0xD9040E1D))
+                    listOf(nova(0xD9081B33), nova(0xD9040E1D))
                 )
             )
             .border(1.2.dp, GlassBorder, shape)
@@ -980,8 +1044,8 @@ private fun SidebarIconItem(
 private data class CategoryEntry(val key: String, val label: String, val count: Int = 0)
 
 private val RowShape = RoundedCornerShape(10.dp)
-private val RowHighlightBrush = Brush.horizontalGradient(
-    listOf(Color(0x5500D8F0), Color(0x3300A8CC))
+private val RowHighlightBrush get() = Brush.horizontalGradient(
+    listOf(nova(0x5500D8F0), nova(0x3300A8CC))
 )
 
 /**
@@ -1003,7 +1067,7 @@ private fun Modifier.flatListRow(highlighted: Boolean, current: Boolean = false)
                 }
             } else {
                 drawLine(
-                    color = Color(0x14FFFFFF),
+                    color = nova(0x14FFFFFF),
                     start = Offset(16.dp.toPx(), size.height),
                     end = Offset(size.width - 16.dp.toPx(), size.height),
                     strokeWidth = 1.dp.toPx()
@@ -1191,6 +1255,7 @@ private fun NeonChannelRow(
     onFocus: () -> Unit,
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit,
+    onLongPress: () -> Unit,
     onLeadingKey: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1217,7 +1282,7 @@ private fun NeonChannelRow(
                 }
             }
             .onFocusChanged { if (it.isFocused) onFocus() }
-            .longOkPress { onToggleFavorite() }
+            .longOkPress { onLongPress() }
             .clickable(
                 interactionSource = rowInteraction,
                 indication = null,
@@ -1473,7 +1538,7 @@ private fun RightPreviewAndEpgPane(
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
                 .clip(previewShape)
-                .background(Color(0xFF040D1A))
+                .background(nova(0xFF040D1A))
                 .border(1.8.dp, NeonCyanSoft.copy(alpha = 0.85f), previewShape)
                 .clickable(onClick = onOpenFullscreen)
         ) {
@@ -1649,7 +1714,7 @@ private fun EpgInfoCard(
                     .fillMaxWidth()
                     .height(8.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF0E3958)),
+                    .background(nova(0xFF0E3958)),
                 contentAlignment = Alignment.CenterStart
             ) {
                 Box(

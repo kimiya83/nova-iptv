@@ -1,5 +1,6 @@
 package com.novaiptv.app.ui.addplaylist
 
+import com.novaiptv.app.ui.theme.nova
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -79,7 +80,7 @@ import com.novaiptv.app.ui.theme.NovaTextPrimary
 import com.novaiptv.app.ui.theme.NovaTextSecondary
 import java.util.UUID
 
-private val NeonCyanAccent = Color(0xFF00D2EC)
+private val NeonCyanAccent get() = nova(0xFF00D2EC)
 
 enum class PlaylistMode {
     M3U,

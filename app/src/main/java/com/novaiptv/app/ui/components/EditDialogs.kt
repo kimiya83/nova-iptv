@@ -1,5 +1,6 @@
 package com.novaiptv.app.ui.components
 
+import com.novaiptv.app.ui.theme.nova
 import com.novaiptv.app.player.RemotePrefs
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.background
@@ -52,10 +53,10 @@ import androidx.compose.ui.window.DialogProperties
 import com.novaiptv.app.player.PlayerBackend
 import kotlinx.coroutines.launch
 
-private val DialogBg = Color(0xFF0A1625)
-private val RowNormal = Color(0xFF0E2236)
-private val RowBorder = Color(0xFF1E3A55)
-private val TextSoft = Color(0xFFB0C4D8)
+private val DialogBg get() = nova(0xFF0A1625)
+private val RowNormal get() = nova(0xFF0E2236)
+private val RowBorder get() = nova(0xFF1E3A55)
+private val TextSoft get() = nova(0xFFB0C4D8)
 
 private const val CHOICE_PAGE_JUMP = 8
 

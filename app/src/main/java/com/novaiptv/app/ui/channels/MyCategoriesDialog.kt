@@ -1,5 +1,6 @@
 package com.novaiptv.app.ui.channels
 
+import com.novaiptv.app.ui.theme.nova
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -35,7 +36,7 @@ fun MyCategoriesDialog(
         Column(
             modifier = Modifier
                 .width(560.dp)
-                .background(Color(0xFF0A1625), RoundedCornerShape(20.dp))
+                .background(nova(0xFF0A1625), RoundedCornerShape(20.dp))
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {

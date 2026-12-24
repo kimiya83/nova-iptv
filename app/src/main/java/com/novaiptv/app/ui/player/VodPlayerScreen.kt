@@ -1,5 +1,6 @@
 package com.novaiptv.app.ui.player
 
+import com.novaiptv.app.ui.theme.nova
 import android.view.SurfaceView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -520,7 +521,7 @@ fun VodPlayerScreen(
                     if (item.subtitle.isNotBlank()) {
                         Text(
                             text = item.subtitle,
-                            color = Color(0xFFB4C2D3),
+                            color = nova(0xFFB4C2D3),
                             fontSize = 16.sp,
                             maxLines = 1
                         )
@@ -620,7 +621,7 @@ private fun SeekBar(position: Long, duration: Long) {
                 .fillMaxWidth(fraction)
                 .height(6.dp)
                 .clip(CircleShape)
-                .background(Color(0xFF4DDDE6))
+                .background(nova(0xFF4DDDE6))
         )
     }
 }

@@ -1,5 +1,6 @@
 package com.novaiptv.app
 
+import com.novaiptv.app.ui.theme.nova
 import com.novaiptv.app.ui.components.ChoiceOption
 import com.novaiptv.app.ui.components.NovaChoiceDialog
 import android.os.Bundle
@@ -329,6 +330,12 @@ class MainActivity : AppCompatActivity() {
                             Screen.SETTINGS -> {
                                 SettingsHost(
                                     onExit = { currentScreen = Screen.HOME },
+                                    onOpenPlaylists = { currentScreen = Screen.PLAYLISTS },
+                                    onOpenGuide = { currentScreen = Screen.GUIDE },
+                                    onOpenSports = { currentScreen = Screen.SPORTS },
+                                    onClearHistory = {
+                                        coroutineScope.launch { userDataRepository.clearHistory() }
+                                    },
                                     channelManagementContent = { onBack ->
                                         ChannelManagementScreen(
                                             playlistRepository = playlistRepository,
@@ -703,13 +710,13 @@ private fun CrashScreen(text: String, onDismiss: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF101418))
+            .background(nova(0xFF101418))
             .safeDrawingPadding()
             .padding(16.dp)
     ) {
         Text(
             text = "CRASH REPORT - screenshot this",
-            color = Color(0xFFFF6B6B),
+            color = nova(0xFFFF6B6B),
             fontSize = 16.sp
         )
         Button(onClick = onDismiss, modifier = Modifier.padding(vertical = 8.dp)) {

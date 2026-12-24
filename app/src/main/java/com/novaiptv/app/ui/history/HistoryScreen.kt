@@ -1,5 +1,6 @@
 package com.novaiptv.app.ui.history
 
+import com.novaiptv.app.ui.theme.nova
 import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -78,7 +79,7 @@ import com.novaiptv.app.ui.theme.NovaTextPrimary
 import com.novaiptv.app.ui.theme.NovaTextSecondary
 import kotlinx.coroutines.launch
 
-private val NeonCyanAccent = Color(0xFF00E5FF)
+private val NeonCyanAccent get() = nova(0xFF00E5FF)
 
 @Composable
 fun HistoryScreen(
