@@ -31,6 +31,13 @@ enum class ChannelAction(val title: String) {
     EXTERNAL("پخش در پلیر دیگر")
 }
 
+enum class ChannelMove(val title: String) {
+    UP("یک ردیف بالا"),
+    DOWN("یک ردیف پایین"),
+    FIRST("اول لیست"),
+    LAST("آخر لیست")
+}
+
 /** ترتیب و نمایش گزینه‌های منوی فشار طولانی. */
 object ChannelMenuPrefs {
     private fun prefs(context: Context) =
@@ -56,7 +63,7 @@ object ChannelMenuPrefs {
     fun reset(context: Context) = prefs(context).edit().clear().apply()
 }
 
-private enum class Step { MENU, MOVE, NEW_CATEGORY, ORDER, RENAME }
+private enum class Step { MENU, MOVE, ORDER, RENAME }
 
 @Composable
 fun ChannelLongPressMenu(
@@ -65,8 +72,7 @@ fun ChannelLongPressMenu(
     groups: List<String>,
     inHistory: Boolean,
     canMove: Boolean,
-    moveList: List<Channel>,
-    onSaveOrder: (List<Channel>) -> Unit,
+    onMove: (ChannelMove) -> Unit,
     onToggleFavorite: () -> Unit,
     onRemoveHistory: () -> Unit,
     onChanged: () -> Unit,
@@ -138,8 +144,7 @@ fun ChannelLongPressMenu(
 
         Step.MOVE -> NovaChoiceDialog(
             title = "انتقال به دسته",
-            options = listOf(ChoiceOption("➕ دستهٔ جدید…") { step = Step.NEW_CATEGORY }) +
-                groups.filter { it != channel.group }.map { group ->
+            options = groups.map { group ->
                 ChoiceOption(group) {
                     store.update(playlistId) { edits ->
                         edits.copy(movedTo = edits.movedTo + urls.associateWith { group })
@@ -147,26 +152,18 @@ fun ChannelLongPressMenu(
                     finish()
                 }
             },
-            onDismiss = { if (step == Step.MOVE) onDismiss() }
-        )
-
-        Step.NEW_CATEGORY -> NewCategoryDialog(
-            onCreate = { group ->
-                store.update(playlistId) { edits ->
-                    edits.copy(movedTo = edits.movedTo + urls.associateWith { group })
-                }
-                finish()
-            },
             onDismiss = onDismiss
         )
 
-        Step.ORDER -> ChannelMoveDialog(
-            channel = channel,
-            channels = moveList,
-            onDone = {
-                onSaveOrder(it)
-                onDismiss()
-            }
+        Step.ORDER -> NovaChoiceDialog(
+            title = "جابه‌جایی «${channel.name}»",
+            options = ChannelMove.values().map { move ->
+                ChoiceOption(move.title) {
+                    onMove(move)
+                    onDismiss()
+                }
+            },
+            onDismiss = onDismiss
         )
 
         Step.RENAME -> {
@@ -190,19 +187,4 @@ fun ChannelLongPressMenu(
             )
         }
     }
-}
-
-/** نام دستهٔ جدید را می‌گیرد. دسته با اولین کانالی که به آن منتقل شود ساخته می‌شود. */
-@Composable
-fun NewCategoryDialog(onCreate: (String) -> Unit, onDismiss: () -> Unit) {
-    var name by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("دستهٔ جدید") },
-        text = { OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true) },
-        confirmButton = {
-            Button(onClick = { if (name.isNotBlank()) onCreate(name.trim()) }) { Text("ساختن و انتقال") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("لغو") } }
-    )
 }

@@ -501,14 +501,24 @@ fun ChannelListScreen(
             groups = (uiState as? ChannelListUiState.Loaded)?.groups ?: emptyList(),
             inHistory = history.any { it.playlistId == editPlaylistId && it.url in menuUrls },
             canMove = selectedGroup != GROUP_ALL,
-            moveList = filteredChannels,
-            onSaveOrder = { list ->
-                val urls = list.flatMap { ch -> listOf(ch.url) + ch.variants.map { it.url } }.distinct()
-                ChannelEditsStore.of(context).update(editPlaylistId) {
-                    it.copy(channelOrder = it.channelOrder + (selectedGroup to urls))
+            onMove = { move ->
+                val list = filteredChannels.toMutableList()
+                val from = list.indexOfFirst { it.url == menuChannel.url }
+                if (from >= 0) {
+                    val to = when (move) {
+                        ChannelMove.UP -> from - 1
+                        ChannelMove.DOWN -> from + 1
+                        ChannelMove.FIRST -> 0
+                        ChannelMove.LAST -> list.lastIndex
+                    }.coerceIn(0, list.lastIndex)
+                    list.add(to, list.removeAt(from))
+                    val urls = list.flatMap { ch -> listOf(ch.url) + ch.variants.map { it.url } }.distinct()
+                    ChannelEditsStore.of(context).update(editPlaylistId) {
+                        it.copy(channelOrder = it.channelOrder + (selectedGroup to urls))
+                    }
+                    focusedChannelIndex = to
+                    reloadTrigger++
                 }
-                focusedChannelIndex = list.indexOfFirst { it.url == menuChannel.url }.coerceAtLeast(0)
-                reloadTrigger++
             },
             onToggleFavorite = {
                 coroutineScope.launch {
