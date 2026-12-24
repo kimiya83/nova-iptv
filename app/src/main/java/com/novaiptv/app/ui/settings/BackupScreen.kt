@@ -3,6 +3,8 @@ package com.novaiptv.app.ui.settings
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -32,6 +34,7 @@ import com.novaiptv.app.data.backup.BackupFiles
 import com.novaiptv.app.data.backup.BackupManager
 import com.novaiptv.app.ui.theme.nova
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
@@ -55,7 +58,6 @@ fun BackupScreen() {
     var password by rememberSaveable { mutableStateOf("") }
     var message by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var restored by remember { mutableStateOf(false) }
 
     fun task(block: suspend () -> String) {
         if (busy) return
@@ -72,9 +74,14 @@ fun BackupScreen() {
     }
 
     suspend fun restore(bytes: ByteArray): String {
-        BackupManager.restore(app, bytes, password)
-        restored = true
-        return "بازیابی شد. برنامه را دوباره راه‌اندازی کنید."
+        // NonCancellable: خروج از صفحه نباید بازیابی را نیمه‌کاره بگذارد.
+        withContext(NonCancellable) {
+            BackupManager.restore(app, bytes, password)
+            // داده‌های داخل حافظه هنوز قدیمی‌اند و می‌توانند روی فایل‌های بازیابی‌شده نوشته شوند،
+            // پس برنامه بلافاصله دوباره راه‌اندازی می‌شود.
+            Handler(Looper.getMainLooper()).post { restartApp(app) }
+        }
+        return "بازیابی شد. برنامه دوباره راه‌اندازی می‌شود…"
     }
 
     val createDocument = rememberLauncherForActivityResult(
@@ -147,8 +154,5 @@ fun BackupScreen() {
             }
         }) { Text("بازیابی از فایل (جایگزین داده‌های فعلی)") }
         if (message.isNotEmpty()) Text(message, color = Color.White, fontSize = 17.sp)
-        if (restored) {
-            Button(onClick = { restartApp(context) }) { Text("راه‌اندازی دوباره") }
-        }
     }
 }
