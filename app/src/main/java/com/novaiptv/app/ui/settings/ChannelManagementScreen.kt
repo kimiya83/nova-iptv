@@ -2,6 +2,7 @@ package com.novaiptv.app.ui.settings
 
 import com.novaiptv.app.ui.theme.nova
 import androidx.activity.compose.BackHandler
+import com.novaiptv.app.ui.channels.NewCategoryDialog
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
@@ -150,6 +151,7 @@ fun ChannelManagementScreen(
     var undo by remember { mutableStateOf<UndoState?>(null) }
     var categoryMenu by remember { mutableStateOf<CategoryRow?>(null) }
     var movePick by remember { mutableStateOf<Set<String>?>(null) }
+    var newCategoryFor by remember { mutableStateOf<Set<String>?>(null) }
     var enginePickUrls by remember { mutableStateOf<Set<String>?>(null) }
     var enginePickGroup by remember { mutableStateOf<String?>(null) }
 
@@ -406,10 +408,22 @@ fun ChannelManagementScreen(
         val targets = categories.filter { it.name != current }
         ChoiceDialog(
             title = "انتقال ${pending.size} کانال به…",
-            options = targets.map { target ->
-                DialogOption(target.name) { moveChannels(pending, target.name) }
-            },
+            options = listOf(DialogOption("➕ دستهٔ جدید…") { newCategoryFor = pending }) +
+                targets.map { target ->
+                    DialogOption(target.name) { moveChannels(pending, target.name) }
+                },
             onDismiss = { movePick = null },
+        )
+    }
+
+    val creatingFor = newCategoryFor
+    if (creatingFor != null) {
+        NewCategoryDialog(
+            onCreate = { group ->
+                moveChannels(creatingFor, group)
+                newCategoryFor = null
+            },
+            onDismiss = { newCategoryFor = null },
         )
     }
 
