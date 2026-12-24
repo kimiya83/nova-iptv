@@ -29,10 +29,45 @@ class EpgData(
 
     private fun automatic(channel: Channel): List<EpgProgram>? {
         val id = channel.tvgId.trim().lowercase()
-        if (id.isNotEmpty()) programs[id]?.let { return it }
-        val names = listOf(channel.name) + channel.variants.map { it.name }
-        val mapped = names.firstNotNullOfOrNull { nameToId[normalizeChannelName(it)] } ?: return null
-        return programs[mapped]
+        if (id.isNotEmpty()) {
+            programs[id]?.let { return it }
+            nameToId[normalizeChannelName(id)]?.let { mapped ->
+                programs[mapped]?.let { return it }
+            }
+            programs.keys.firstOrNull { key ->
+                key == id || key.endsWith("." + id) || id.endsWith("." + key) ||
+                    normalizeChannelName(key) == normalizeChannelName(id)
+            }?.let { programs[it]?.let { list -> return list } }
+        }
+
+        val names = (listOf(channel.name) + channel.variants.map { it.name })
+            .map { normalizeChannelName(it) }
+            .filter { it.isNotEmpty() }
+            .distinct()
+
+        for (norm in names) {
+            nameToId[norm]?.let { programs[it]?.let { return it } }
+        }
+
+        for (norm in names) {
+            if (norm.length < 4) continue
+            val hit = nameToId.entries.firstOrNull { (k, _) ->
+                k.length >= 4 && (k.contains(norm) || norm.contains(k))
+            }
+            if (hit != null) {
+                programs[hit.value]?.let { return it }
+            }
+        }
+
+        for (norm in names) {
+            if (norm.length < 3) continue
+            programs.keys.firstOrNull { key ->
+                val kn = normalizeChannelName(key)
+                kn == norm || (kn.length >= 4 && norm.length >= 4 && (kn.contains(norm) || norm.contains(kn)))
+            }?.let { programs[it]?.let { list -> return list } }
+        }
+
+        return null
     }
 
     fun nowNext(channel: Channel, nowMs: Long): NowNext {
@@ -55,14 +90,30 @@ sealed interface EpgState {
     data class Failed(val message: String) : EpgState
 }
 
-/** نام کانال را برای تطبیق با display-name در XMLTV ساده می‌کند. */
+/**
+ * نام کانال را برای تطبیق با display-name در XMLTV ساده می‌کند.
+ */
 fun normalizeChannelName(name: String): String {
-    var s = name.lowercase().filter { it.isLetterOrDigit() }
-    for (suffix in listOf("fhd", "uhd", "4k", "hd", "sd")) {
-        if (s.length > suffix.length + 1 && s.endsWith(suffix)) {
+    var s = name.lowercase()
+        .replace('&', 'n')
+        .filter { it.isLetterOrDigit() }
+    if (s.isEmpty()) return s
+
+    for (suffix in listOf(
+        "fhdhevc", "hdhevc", "fhd", "uhd", "hdr", "hevc", "h265", "h264",
+        "4k", "1080p", "720p", "hd", "sd", "hq", "lq", "raw"
+    )) {
+        if (s.length > suffix.length + 2 && s.endsWith(suffix)) {
             s = s.removeSuffix(suffix)
             break
         }
     }
     return s
+}
+
+fun namesLooselyMatch(a: String, b: String): Boolean {
+    if (a.isEmpty() || b.isEmpty()) return false
+    if (a == b) return true
+    if (a.length >= 4 && b.length >= 4 && (a.contains(b) || b.contains(a))) return true
+    return false
 }
