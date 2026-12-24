@@ -1,5 +1,7 @@
 package com.novaiptv.app.data
 
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.Mutex
 import android.content.Context
 import com.novaiptv.app.R
 import com.novaiptv.app.data.playlist.Playlist
@@ -40,7 +42,6 @@ class ChannelRepository(context: Context) {
     }
 
     private companion object {
-        const val CACHE_TTL_MS = 6 * 60 * 60 * 1000L
 
 
         val httpClient: OkHttpClient by lazy {
@@ -54,13 +55,33 @@ class ChannelRepository(context: Context) {
         // کش موقت حافظه تا با برگشت از پلیر یا تغییر زبان، لیست بزرگ دوباره دانلود نشود.
         val channelCache = ConcurrentHashMap<String, List<Channel>>()
 
+        /** جلوی خواندن هم‌زمان کش دیسک (پیش‌بارگذاری و صفحهٔ لایو) را می‌گیرد. */
+        val diskLock = Mutex()
+
+        /** زمان دانلود هر لیست، برای تشخیص قدیمی شدن آن. */
+        val fetchedAt = ConcurrentHashMap<String, Long>()
+
+        class Edited(val source: List<Channel>, val edits: Any, val result: List<Channel>)
+
+        @Volatile
+        var lastEdited: Edited? = null
+
         val refreshing: MutableSet<String> = ConcurrentHashMap.newKeySet()
         val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }
 
     /** لیست را با ویرایش‌های کاربر (پنهان، حذف، انتقال، ترتیب دسته‌ها) برمی‌گرداند. */
     private fun edited(playlistId: String, channels: List<Channel>, applyEdits: Boolean): List<Channel> =
-        if (applyEdits) ChannelEditsStore.of(appContext).editsFor(playlistId).applyTo(channels) else channels
+        if (!applyEdits) channels else {
+            // تا وقتی لیست و ویرایش‌ها عوض نشده‌اند همان نتیجه برمی‌گردد (ادغام هم دوباره انجام نمی‌شود)
+            val edits = ChannelEditsStore.of(appContext).editsFor(playlistId)
+            val last = lastEdited
+            if (last != null && last.source === channels && last.edits === edits) {
+                last.result
+            } else {
+                edits.applyTo(channels).also { lastEdited = Edited(channels, edits, it) }
+            }
+        }
 
     /**
      * [applyEdits] = false فقط برای صفحه‌ی «مدیریت کانال‌ها» است که باید کانال‌های پنهان و حذف‌شده را هم ببیند.
@@ -76,6 +97,9 @@ class ChannelRepository(context: Context) {
 
         if (!forceRefresh) {
             channelCache[cacheKey]?.let { cached ->
+                // برنامهٔ تلویزیون ممکن است روزها باز بماند؛ سن لیست اینجا هم بررسی می‌شود
+                val at = fetchedAt[cacheKey]
+                if (at != null && isStale(at)) refreshInBackground(url, playlist.id, cacheKey)
                 return@withContext Result.Success(edited(playlist.id, cached, applyEdits))
             }
         }
@@ -88,10 +112,22 @@ class ChannelRepository(context: Context) {
         }
 
         // کش دیسک فوراً نمایش داده می‌شود؛ اگر قدیمی باشد در پس‌زمینه به‌روز می‌شود.
-        val disk = if (forceRefresh) null else ChannelDiskCache.read(appContext, playlist.id, url)
+        val disk = if (forceRefresh) {
+            null
+        } else {
+            diskLock.withLock {
+                channelCache[cacheKey]?.let {
+                    return@withContext Result.Success(edited(playlist.id, it, applyEdits))
+                }
+                ChannelDiskCache.read(appContext, playlist.id, url)
+                    ?.also {
+                        channelCache[cacheKey] = it.channels
+                        fetchedAt[cacheKey] = it.savedAt
+                    }
+            }
+        }
         if (disk != null) {
-            channelCache[cacheKey] = disk.channels
-            if (System.currentTimeMillis() - disk.savedAt !in 0 until CACHE_TTL_MS) {
+            if (isStale(disk.savedAt)) {
                 refreshInBackground(url, playlist.id, cacheKey)
             }
             return@withContext Result.Success(edited(playlist.id, disk.channels, applyEdits))
@@ -99,6 +135,9 @@ class ChannelRepository(context: Context) {
 
         download(url, playlist.id, cacheKey, applyEdits)
     }
+
+    private fun isStale(savedAt: Long): Boolean =
+        System.currentTimeMillis() - savedAt !in 0 until RefreshPrefs.millis(appContext)
 
     private fun refreshInBackground(url: String, playlistId: String, cacheKey: String) {
         if (!refreshing.add(cacheKey)) return
@@ -145,6 +184,7 @@ class ChannelRepository(context: Context) {
                 }
 
                 channelCache[cacheKey] = channels
+                fetchedAt[cacheKey] = System.currentTimeMillis()
                 ChannelDiskCache.write(appContext, playlistId, url, channels)
                 Result.Success(edited(playlistId, channels, applyEdits))
             }

@@ -62,7 +62,7 @@ object ChannelMerger {
         return sb.toString()
     }
 
-    private class Parsed(val channel: Channel, val rank: Int, val label: String)
+    private class Parsed(val channel: Channel, val rank: Int)
 
     @Volatile
     private var lastMerge: Pair<List<Channel>, List<Channel>>? = null
@@ -80,15 +80,16 @@ object ChannelMerger {
         val buckets = HashMap<String, MutableList<Parsed>>()
 
         for (ch in channels) {
-            val base = baseName(ch.name)
+            // بیشتر کانال‌ها برچسب کیفیت ندارند؛ برای آن‌ها یک بررسی کافی است
+            val tagged = ANY.containsMatchIn(ch.name)
+            val base = if (tagged) baseName(ch.name) else ch.name
             val norm = base.lowercase(Locale.ROOT).filter { it.isLetterOrDigit() || it == '+' }
             val key = if (norm.isEmpty()) {
                 "\u0000" + ch.url
             } else {
                 ch.group.trim().lowercase(Locale.ROOT) + "|" + norm
             }
-            val rank = rankOf(ch.name)
-            val parsed = Parsed(ch, rank, labelOf(ch.name, rank))
+            val parsed = Parsed(ch, if (tagged) rankOf(ch.name) else 1)
             val list = buckets[key]
             if (list == null) {
                 order.add(key)
@@ -110,11 +111,12 @@ object ChannelMerger {
         val sorted = list.sortedByDescending { it.rank }
         val seen = HashMap<String, Int>()
         val variants = sorted.map { p ->
-            val n = (seen[p.label] ?: 0) + 1
-            seen[p.label] = n
+            val label = labelOf(p.channel.name, p.rank)
+            val n = (seen[label] ?: 0) + 1
+            seen[label] = n
             ChannelVariant(
                 url = p.channel.url,
-                label = if (n == 1) p.label else "${p.label} $n",
+                label = if (n == 1) label else "$label $n",
                 rank = p.rank,
                 name = p.channel.name
             )

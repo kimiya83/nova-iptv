@@ -340,6 +340,7 @@ class MainActivity : AppCompatActivity() {
                                         ChannelManagementScreen(
                                             playlistRepository = playlistRepository,
                                             channelRepository = channelRepository,
+                                            userDataRepository = userDataRepository,
                                             onOpenPlaylists = { currentScreen = Screen.PLAYLISTS },
                                             onBack = onBack
                                         )

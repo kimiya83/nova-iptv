@@ -1,5 +1,10 @@
 package com.novaiptv.app.ui.settings
 
+import com.novaiptv.app.ui.components.longOkPress
+import com.novaiptv.app.ui.channels.ChannelMoveDialog
+import com.novaiptv.app.data.user.UserDataRepository
+import androidx.compose.foundation.horizontalScroll
+import android.widget.Toast
 import com.novaiptv.app.ui.theme.nova
 import androidx.activity.compose.BackHandler
 import com.novaiptv.app.ui.channels.NewCategoryDialog
@@ -134,11 +139,13 @@ private class DialogOption(
 fun ChannelManagementScreen(
     playlistRepository: PlaylistRepository,
     channelRepository: ChannelRepository,
+    userDataRepository: UserDataRepository,
     onOpenPlaylists: () -> Unit,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
     val store = remember { ChannelEditsStore.of(context) }
+    val scope = rememberCoroutineScope()
     val playlists by playlistRepository.playlists.collectAsState()
     val activeId by playlistRepository.activeId.collectAsState()
     val playlist = playlists.firstOrNull { it.id == activeId } ?: playlists.firstOrNull()
@@ -150,6 +157,7 @@ fun ChannelManagementScreen(
     var rawState by remember { mutableStateOf<RawState>(RawState.Loading) }
     var undo by remember { mutableStateOf<UndoState?>(null) }
     var categoryMenu by remember { mutableStateOf<CategoryRow?>(null) }
+    var movingCategory by remember { mutableStateOf<String?>(null) }
     var movePick by remember { mutableStateOf<Set<String>?>(null) }
     var newCategoryFor by remember { mutableStateOf<Set<String>?>(null) }
     var enginePickUrls by remember { mutableStateOf<Set<String>?>(null) }
@@ -262,7 +270,7 @@ fun ChannelManagementScreen(
                     ManageView.CATEGORIES -> {
                         ListScreen(
                             title = "ویرایش دسته‌ها و کانال‌ها",
-                            subtitle = "یک دسته را انتخاب کنید  •  ${categories.size} دسته",
+                            subtitle = "OK گزینه‌ها  •  نگه‌داشتن OK جابه‌جایی  •  ${categories.size} دسته",
                         ) {
                             PagedColumn(items = categories, modifier = Modifier.weight(1f)) { _, category, rowModifier ->
                                 val hiddenInfo = if (category.hiddenCount > 0) "  (${category.hiddenCount} پنهان)" else ""
@@ -273,7 +281,7 @@ fun ChannelManagementScreen(
                                         category.engine?.let { engineShortLabel(it) },
                                     ).joinToString(" • ").ifEmpty { null },
                                     trailing = "${category.total} کانال$hiddenInfo",
-                                    modifier = rowModifier,
+                                    modifier = rowModifier.longOkPress { movingCategory = category.name },
                                     onClick = { categoryMenu = category },
                                 )
                             }
@@ -319,6 +327,28 @@ fun ChannelManagementScreen(
                                                 deletedUrls = current.deletedUrls + sel,
                                                 hiddenUrls = current.hiddenUrls - sel,
                                             )
+                                        }
+                                    },
+                                ),
+                                EditorAction(
+                                    label = { "افزودن به علاقه‌مندی" },
+                                    run = { sel ->
+                                        val pid = playlistId
+                                        if (pid != null) {
+                                            val picked = channels.filter { it.url in sel }.map {
+                                                it.copy(
+                                                    name = edits.renamed[it.url] ?: it.name,
+                                                    group = edits.effectiveGroup(it)
+                                                )
+                                            }
+                                            scope.launch {
+                                                val count = userDataRepository.addFavorites(pid, picked)
+                                                Toast.makeText(
+                                                    context,
+                                                    "$count کانال به علاقه‌مندی‌ها اضافه شد",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
                                         }
                                     },
                                 ),
@@ -395,10 +425,31 @@ fun ChannelManagementScreen(
                 }
             )
             add(DialogOption("موتور پخش این دسته…") { enginePickGroup = menu.name })
+            add(DialogOption("جابه‌جایی دسته…") { movingCategory = menu.name })
             if (index > 0) add(DialogOption("بالا بردن دسته") { moveCategory(index, -1) })
             if (index in 0 until categories.lastIndex) add(DialogOption("پایین بردن دسته") { moveCategory(index, 1) })
         }
         ChoiceDialog(title = menu.name, options = options, onDismiss = { categoryMenu = null })
+    }
+
+    // جابه‌جایی دسته: چپ آخر لیست، راست اول لیست
+    val moving = movingCategory
+    if (moving != null) {
+        val items = categories.map { Channel(name = it.name, url = it.name, group = "") }
+        val current = items.firstOrNull { it.url == moving }
+        if (current != null) {
+            ChannelMoveDialog(
+                channel = current,
+                channels = items,
+                onDone = { list ->
+                    val names = list.map { it.url }
+                    if (names != items.map { it.url }) {
+                        mutate("ترتیب دسته‌ها تغییر کرد") { it.copy(groupOrder = names) }
+                    }
+                    movingCategory = null
+                }
+            )
+        }
     }
 
     // انتخاب دسته مقصد برای انتقال کانال‌ها
@@ -638,7 +689,10 @@ private fun ChannelEditor(
         title = title,
         subtitle = "$subtitle  •  ${channels.size} کانال  •  ${selected.size} انتخاب‌شده",
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
             ActionButton(label = "انتخاب همه", enabled = channels.isNotEmpty()) {
                 selected = channels.mapTo(HashSet()) { it.url }
             }

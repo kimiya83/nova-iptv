@@ -105,7 +105,7 @@ fun ChannelMoveDialog(
                         .padding(8.dp)
                 )
             }
-            Text("▲▼ یک ردیف   ◀ آخر دسته   ▶ اول دسته   OK ذخیره", color = Color.LightGray, fontSize = 14.sp)
+            Text("▲▼ یک ردیف   ◀ آخر لیست   ▶ اول لیست   OK ذخیره", color = Color.LightGray, fontSize = 14.sp)
             // برای صفحهٔ لمسی
             Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                 TapLabel("◀ آخر") { moveTo(list.lastIndex) }

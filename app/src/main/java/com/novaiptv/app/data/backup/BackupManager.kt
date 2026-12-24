@@ -29,7 +29,7 @@ object BackupManager {
 
     private val PREFS = listOf(
         "channel_menu", "appearance", "epg_match", "epg_offset",
-        "vod_progress", "remote_prefs", "nova_quality_prefs", "player_prefs"
+        "vod_progress", "remote_prefs", "nova_quality_prefs", "player_prefs", "playlist_refresh"
     )
 
     suspend fun create(context: Context, password: String): ByteArray {

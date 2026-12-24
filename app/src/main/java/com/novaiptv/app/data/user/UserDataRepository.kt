@@ -108,6 +108,32 @@ class UserDataRepository(context: Context) {
         }
     }
 
+    /** افزودن گروهی به علاقه‌مندی‌ها؛ موارد موجود تکرار نمی‌شوند. تعداد افزوده‌شده را برمی‌گرداند. */
+    suspend fun addFavorites(playlistId: String, channels: List<Channel>): Int = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            ensureLoadedLocked()
+            val existing = _favorites.value.filter { it.playlistId == playlistId }.map { it.url }.toHashSet()
+            val now = System.currentTimeMillis()
+            val added = channels.filter { it.url !in existing }.map {
+                SavedChannel(
+                    playlistId = playlistId,
+                    name = it.name,
+                    url = it.url,
+                    group = it.group,
+                    savedAt = now,
+                    logo = it.logo,
+                    variants = it.variants
+                )
+            }
+            if (added.isNotEmpty()) {
+                val next = _favorites.value + added
+                writeStateToDisk(next, _history.value)
+                _favorites.value = next
+            }
+            added.size
+        }
+    }
+
     suspend fun removeFromHistory(playlistId: String, url: String) = withContext(Dispatchers.IO) {
         mutex.withLock {
             ensureLoadedLocked()

@@ -1,5 +1,13 @@
 package com.novaiptv.app
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
+import com.novaiptv.app.player.QualityPrefs
+import com.novaiptv.app.data.playlist.PlaylistRepository
+import com.novaiptv.app.data.ChannelRepository
+import com.novaiptv.app.data.ChannelMerger
 import android.app.Application
 import com.novaiptv.app.data.epg.ChannelEpgPrefs
 import com.novaiptv.app.ui.theme.NovaPalette
@@ -12,6 +20,7 @@ class NovaIptvApplication : Application() {
         super.onCreate()
         NovaPalette.load(this)
         ChannelEpgPrefs.load(this)
+        preloadChannels()
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
             runCatching {
@@ -23,6 +32,23 @@ class NovaIptvApplication : Application() {
                     .commit()
             }
             previous?.uncaughtException(thread, throwable)
+        }
+    }
+
+    /** لیست کانال‌ها از همان ابتدا در پس‌زمینه آماده می‌شود تا بخش لایو سریع باز شود. */
+    private fun preloadChannels() {
+        CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+            runCatching {
+                val playlists = PlaylistRepository(applicationContext).also { it.load() }
+                val active = playlists.playlists.value.firstOrNull { it.id == playlists.activeId.value }
+                    ?: return@runCatching
+                val result = ChannelRepository(applicationContext).fetchChannels(active)
+                if (result is ChannelRepository.Result.Success &&
+                    QualityPrefs.mergeEnabled(applicationContext)
+                ) {
+                    ChannelMerger.mergeCached(result.channels)
+                }
+            }
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.novaiptv.app.ui.settings
 
+import com.novaiptv.app.data.RefreshPrefs
 import com.novaiptv.app.ui.theme.nova
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -73,23 +74,44 @@ fun PerformanceScreen() {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     var done by remember { mutableStateOf(false) }
-    SimplePage(
-        title = "عملکرد و سرعت  Performance",
-        text = if (done) {
-            "حافظهٔ موقت پاک شد."
-        } else {
-            "پاک کردن حافظهٔ موقت (لوگوها و راهنمای برنامه‌ها). دوباره دانلود می‌شوند."
-        },
-        buttonText = "پاک کردن کش  Clear cache",
-        onClick = {
+    var hours by remember { mutableStateOf(RefreshPrefs.hours(context)) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(nova(0xFF07111F))
+            .padding(48.dp)
+    ) {
+        Text("عملکرد و سرعت  Performance", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(20.dp))
+        Text(
+            "لیست کانال‌ها بعد از این مدت، در پس‌زمینه دوباره دانلود می‌شود.",
+            color = Color(0xFFB0C4D8),
+            fontSize = 18.sp
+        )
+        Spacer(Modifier.height(12.dp))
+        Button(
+            onClick = { hours = RefreshPrefs.next(context) },
+            modifier = Modifier.focusRequester(focus)
+        ) { Text("آپدیت لیست: هر " + RefreshPrefs.label(hours)) }
+        Spacer(Modifier.height(32.dp))
+        Text(
+            if (done) "حافظهٔ موقت پاک شد." else "لوگوها و راهنمای برنامه‌ها دوباره دانلود می‌شوند.",
+            color = Color(0xFFB0C4D8),
+            fontSize = 18.sp
+        )
+        Spacer(Modifier.height(12.dp))
+        Button(onClick = {
             scope.launch {
                 withContext(Dispatchers.IO) {
                     context.cacheDir.listFiles()?.forEach { it.deleteRecursively() }
                 }
                 done = true
             }
-        }
-    )
+        }) { Text("پاک کردن کش  Clear cache") }
+    }
 }
 
 @Composable
