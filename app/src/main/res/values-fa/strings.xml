@@ -20,6 +20,7 @@
     <string name="channels_loading">در حال دریافت کانال‌ها…</string>
     <string name="epg_invalid_format">قالب راهنمای برنامه‌ها نامعتبر است</string>
     <string name="epg_no_data">اطلاعاتی برای راهنمای برنامه‌ها نیست</string>
+    <string name="epg_no_match">راهنما دریافت شد اما هیچ کانالی تطبیق داده نشد. از «تطبیق EPG» روی کانال استفاده کنید یا آدرس EPG بهتری بگذارید.</string>
     <string name="error_field_required">این فیلد الزامی است</string>
     <string name="error_http_code">خطای سرور (%1$d)</string>
     <string name="error_invalid_playlist_format">قالب لیست پخش نامعتبر است</string>
