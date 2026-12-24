@@ -97,6 +97,7 @@ fun Modifier.longOkPress(
             } else when (event.type) {
                 KeyEventType.KeyDown -> {
                     val native = event.nativeKeyEvent
+                    if (native.repeatCount == 0) fired = false
                     if (!fired && native.repeatCount > 0 &&
                         native.eventTime - native.downTime >= holdMs
                     ) {
@@ -117,6 +118,26 @@ fun Modifier.longOkPress(
                 }
                 else -> false
             }
+        }
+    }
+}
+
+/**
+ * OK که پنجره را باز کرده (هنوز پایین است) نباید گزینهٔ اول را انتخاب کند.
+ * فقط فشاری پذیرفته می‌شود که داخل همین پنجره شروع شده باشد.
+ */
+@Composable
+private fun Modifier.ignoreHeldOk(): Modifier {
+    var armed by remember { mutableStateOf(false) }
+    return this.onPreviewKeyEvent { event ->
+        val isOk = event.key == Key.DirectionCenter ||
+            event.key == Key.Enter ||
+            event.key == Key.NumPadEnter
+        if (!isOk) {
+            false
+        } else {
+            if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) armed = true
+            !armed
         }
     }
 }
@@ -181,6 +202,7 @@ fun NovaQualityPickerDialog(
                 .clip(RoundedCornerShape(20.dp))
                 .background(DialogBg)
                 .border(1.dp, RowBorder, RoundedCornerShape(20.dp))
+                .ignoreHeldOk()
                 .padding(20.dp),
         ) {
             Text(
@@ -257,6 +279,7 @@ fun NovaChoiceDialog(
                 .clip(RoundedCornerShape(20.dp))
                 .background(DialogBg)
                 .border(1.dp, RowBorder, RoundedCornerShape(20.dp))
+                .ignoreHeldOk()
                 .padding(20.dp),
         ) {
             Text(title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
