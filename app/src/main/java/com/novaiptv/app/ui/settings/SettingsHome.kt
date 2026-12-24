@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SettingsRemote
@@ -98,6 +99,7 @@ val settingsTiles: List<SettingsTile> = listOf(
     SettingsTile("remote", "کنترل تلویزیون", "Remote & Controls", Icons.Filled.SettingsRemote),
     SettingsTile("sports", "ورزش", "Sports", Icons.Filled.EmojiEvents, isNew = true),
     SettingsTile("epg", "راهنمای برنامه‌ها", "EPG & Guide", Icons.Filled.Schedule),
+    SettingsTile("backup", "پشتیبان‌گیری", "Backup & Restore", Icons.Filled.Save, inSimpleMode = true),
     SettingsTile("privacy", "حریم خصوصی", "Privacy", Icons.Filled.VerifiedUser),
     SettingsTile("about", "درباره NovaIptv", "About", Icons.Filled.Info, inSimpleMode = true),
 )
@@ -151,6 +153,9 @@ fun SettingsHost(
     } else if (tile.id == "appearance") {
         BackHandler { current = null }
         AppearanceScreen()
+    } else if (tile.id == "backup") {
+        BackHandler { current = null }
+        BackupScreen()
     } else if (tile.id == "privacy") {
         BackHandler { current = null }
         PrivacyScreen(onClearHistory)

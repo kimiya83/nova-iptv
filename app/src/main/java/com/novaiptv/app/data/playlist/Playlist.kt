@@ -17,6 +17,8 @@ data class Playlist(
     val password: String = "",
     /** آدرس XMLTV دلخواه؛ اگر خالی باشد از ارائه‌دهنده یا هدر M3U استفاده می‌شود. */
     val epgUrl: String = "",
+    /** خالی = پیش‌فرض برنامه. */
+    val userAgent: String = "",
     val createdAt: Long = 0L,
     val lastUsedAt: Long = 0L
 ) {

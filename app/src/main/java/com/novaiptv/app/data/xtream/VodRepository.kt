@@ -1,5 +1,6 @@
 package com.novaiptv.app.data.xtream
 
+import com.novaiptv.app.data.NovaUserAgent
 import android.content.Context
 import android.net.Uri
 import android.util.JsonReader
@@ -38,7 +39,6 @@ class VodRepository(context: Context) {
     private val appContext = context.applicationContext
 
     private companion object {
-        const val USER_AGENT = "VLC/3.0.20 LibVLC/3.0.20"
 
         val client: OkHttpClient by lazy {
             OkHttpClient.Builder()
@@ -319,7 +319,7 @@ class VodRepository(context: Context) {
             .build()
 
         try {
-            val request = Request.Builder().url(url).header("User-Agent", USER_AGENT).build()
+            val request = Request.Builder().url(url).header("User-Agent", NovaUserAgent.value).build()
             client.newCall(request).execute().use { response ->
                 if (response.code != 200) {
                     return@withContext VodResult.Error(

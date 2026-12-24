@@ -144,6 +144,16 @@ class UserDataRepository(context: Context) {
         return _favorites.value.any { it.playlistId == playlistId && it.url == url }
     }
 
+    /** برای بازیابی پشتیبان. */
+    suspend fun replaceAll(favorites: List<SavedChannel>, history: List<SavedChannel>) =
+        withContext(Dispatchers.IO) {
+            mutex.withLock {
+                writeStateToDisk(favorites, history)
+                _favorites.value = favorites
+                _history.value = history
+            }
+        }
+
     private fun ensureLoadedLocked() {
         if (!_isLoaded.value) {
             loadLocked()

@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.novaiptv.app.data.Channel
 import com.novaiptv.app.data.ChannelEditsStore
+import com.novaiptv.app.data.epg.ChannelEpgPrefs
 import com.novaiptv.app.ui.components.ChoiceOption
 import com.novaiptv.app.ui.components.NovaChoiceDialog
 
@@ -28,14 +29,9 @@ enum class ChannelAction(val title: String) {
     RENAME("تغییر نام"),
     HIDE("پنهان کردن کانال"),
     REMOVE_HISTORY("حذف از تاریخچه"),
-    EXTERNAL("پخش در پلیر دیگر")
-}
-
-enum class ChannelMove(val title: String) {
-    UP("یک ردیف بالا"),
-    DOWN("یک ردیف پایین"),
-    FIRST("اول لیست"),
-    LAST("آخر لیست")
+    EXTERNAL("پخش در پلیر دیگر"),
+    EPG_MATCH("تطبیق EPG"),
+    EPG_OFFSET("اختلاف ساعت EPG")
 }
 
 /** ترتیب و نمایش گزینه‌های منوی فشار طولانی. */
@@ -63,7 +59,7 @@ object ChannelMenuPrefs {
     fun reset(context: Context) = prefs(context).edit().clear().apply()
 }
 
-private enum class Step { MENU, MOVE, ORDER, RENAME }
+private enum class Step { MENU, MOVE, NEW_CATEGORY, ORDER, RENAME, EPG_MATCH, EPG_OFFSET }
 
 @Composable
 fun ChannelLongPressMenu(
@@ -72,10 +68,12 @@ fun ChannelLongPressMenu(
     groups: List<String>,
     inHistory: Boolean,
     canMove: Boolean,
-    onMove: (ChannelMove) -> Unit,
+    moveList: List<Channel>,
+    onSaveOrder: (List<Channel>) -> Unit,
     onToggleFavorite: () -> Unit,
     onRemoveHistory: () -> Unit,
     onChanged: () -> Unit,
+    loadEpgChannels: suspend () -> List<Pair<String, String>>,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -107,6 +105,8 @@ fun ChannelLongPressMenu(
                             }
                             ChannelAction.MOVE_CATEGORY -> step = Step.MOVE
                             ChannelAction.MOVE -> step = Step.ORDER
+                            ChannelAction.EPG_MATCH -> step = Step.EPG_MATCH
+                            ChannelAction.EPG_OFFSET -> step = Step.EPG_OFFSET
                             ChannelAction.RENAME -> step = Step.RENAME
                             ChannelAction.RESTORE_CATEGORY -> {
                                 store.update(playlistId) { it.copy(movedTo = it.movedTo - urls) }
@@ -144,7 +144,8 @@ fun ChannelLongPressMenu(
 
         Step.MOVE -> NovaChoiceDialog(
             title = "انتقال به دسته",
-            options = groups.map { group ->
+            options = listOf(ChoiceOption("➕ دستهٔ جدید…") { step = Step.NEW_CATEGORY }) +
+                groups.filter { it != channel.group }.map { group ->
                 ChoiceOption(group) {
                     store.update(playlistId) { edits ->
                         edits.copy(movedTo = edits.movedTo + urls.associateWith { group })
@@ -152,19 +153,39 @@ fun ChannelLongPressMenu(
                     finish()
                 }
             },
-            onDismiss = onDismiss
+            onDismiss = { if (step == Step.MOVE) onDismiss() }
         )
 
-        Step.ORDER -> NovaChoiceDialog(
-            title = "جابه‌جایی «${channel.name}»",
-            options = ChannelMove.values().map { move ->
-                ChoiceOption(move.title) {
-                    onMove(move)
-                    onDismiss()
+        Step.NEW_CATEGORY -> NewCategoryDialog(
+            onCreate = { group ->
+                store.update(playlistId) { edits ->
+                    edits.copy(movedTo = edits.movedTo + urls.associateWith { group })
                 }
+                finish()
             },
             onDismiss = onDismiss
         )
+
+        Step.ORDER -> ChannelMoveDialog(
+            channel = channel,
+            channels = moveList,
+            onDone = {
+                onSaveOrder(it)
+                onDismiss()
+            }
+        )
+
+        Step.EPG_MATCH -> EpgMatchDialog(
+            channel = channel,
+            loadChannels = loadEpgChannels,
+            onPicked = { id ->
+                ChannelEpgPrefs.setMatch(urls, id)
+                finish()
+            },
+            onDismiss = onDismiss
+        )
+
+        Step.EPG_OFFSET -> EpgOffsetDialog(urls = urls.toList(), onDismiss = onDismiss)
 
         Step.RENAME -> {
             var name by remember { mutableStateOf(channel.name) }
@@ -187,4 +208,19 @@ fun ChannelLongPressMenu(
             )
         }
     }
+}
+
+/** نام دستهٔ جدید را می‌گیرد. دسته با اولین کانالی که به آن منتقل شود ساخته می‌شود. */
+@Composable
+fun NewCategoryDialog(onCreate: (String) -> Unit, onDismiss: () -> Unit) {
+    var name by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("دستهٔ جدید") },
+        text = { OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true) },
+        confirmButton = {
+            Button(onClick = { if (name.isNotBlank()) onCreate(name.trim()) }) { Text("ساختن و انتقال") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("لغو") } }
+    )
 }

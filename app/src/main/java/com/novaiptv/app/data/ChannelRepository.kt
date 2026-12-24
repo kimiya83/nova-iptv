@@ -42,7 +42,6 @@ class ChannelRepository(context: Context) {
     private companion object {
         const val CACHE_TTL_MS = 6 * 60 * 60 * 1000L
 
-        const val USER_AGENT = "VLC/3.0.20 LibVLC/3.0.20"
 
         val httpClient: OkHttpClient by lazy {
             OkHttpClient.Builder()
@@ -117,7 +116,7 @@ class ChannelRepository(context: Context) {
         return try {
             val request = Request.Builder()
                 .url(url)
-                .header("User-Agent", USER_AGENT)
+                .header("User-Agent", NovaUserAgent.value)
                 .build()
 
             httpClient.newCall(request).execute().use { response ->

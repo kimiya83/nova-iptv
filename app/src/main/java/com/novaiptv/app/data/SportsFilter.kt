@@ -23,7 +23,7 @@ object SportsFilter {
         "football", "soccer"
     )
 
-    private val persian = listOf("ورزش", "فوتبال")
+    private val persian = listOf("ورزش", "فوتبال", "اسپورت", "اسپرت", "رياضة", "رياضية")
 
     fun isSports(channel: Channel): Boolean =
         matches(channel.group) || matches(channel.name)

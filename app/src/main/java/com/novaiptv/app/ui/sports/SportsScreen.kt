@@ -52,6 +52,12 @@ import coil.compose.AsyncImage
 import com.novaiptv.app.R
 import com.novaiptv.app.data.Channel
 import com.novaiptv.app.data.ChannelEditsStore
+import com.novaiptv.app.data.ChannelMerger
+import com.novaiptv.app.data.Match
+import com.novaiptv.app.data.MatchFinder
+import com.novaiptv.app.ui.components.ChoiceOption
+import com.novaiptv.app.ui.components.NovaChoiceDialog
+import com.novaiptv.app.player.QualityPrefs
 import com.novaiptv.app.data.ChannelRepository
 import com.novaiptv.app.data.SportsFilter
 import com.novaiptv.app.data.epg.EpgData
@@ -77,6 +83,7 @@ import kotlinx.coroutines.withContext
 
 private const val TAB_CHANNELS = 0
 private const val TAB_SCHEDULE = 1
+private const val TAB_MATCHES = 2
 
 private class SportItem(
     val index: Int,
@@ -112,9 +119,12 @@ fun SportsScreen(
         when (val r = channelRepository.fetchChannels(playlist, forceRefresh = force)) {
             is ChannelRepository.Result.Error -> channelError = r.message
             is ChannelRepository.Result.Success -> {
-                val edits = ChannelEditsStore.of(context).editsFor(playlist.id)
+                // ویرایش‌ها قبلاً در fetchChannels اعمال شده‌اند
+                val merge = QualityPrefs.mergeEnabled(context)
                 sportsChannels = withContext(Dispatchers.Default) {
-                    edits.applyTo(r.channels).filter { SportsFilter.isSports(it) }
+                    val sports = r.channels.filter { SportsFilter.isSports(it) }
+                    // کیفیت‌های مختلف یک کانال مثل لیست اصلی یکی می‌شوند
+                    if (merge) ChannelMerger.merge(sports) else sports
                 }
                 // همان بارگذاری راهنمای تلویزیون (کش مشترک)
                 epgRepository.load(playlist, r.channels, force)
@@ -199,6 +209,11 @@ fun SportsScreen(
                 selected = tab == TAB_SCHEDULE,
                 onClick = { tab = TAB_SCHEDULE }
             )
+            TabChip(
+                text = "بازی‌های امروز",
+                selected = tab == TAB_MATCHES,
+                onClick = { tab = TAB_MATCHES }
+            )
         }
 
         Spacer(Modifier.height(10.dp))
@@ -209,6 +224,7 @@ fun SportsScreen(
             err != null -> Message(err, isError = true)
             list == null -> Loading()
             tab == TAB_CHANNELS -> ChannelsTab(list, onChannelClick)
+            tab == TAB_MATCHES -> MatchesTab(list, epgState, now, onChannelClick)
             else -> ScheduleTab(
                 channels = list,
                 epgState = epgState,
@@ -268,6 +284,81 @@ private fun ChannelsTab(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MatchesTab(
+    channels: List<Channel>,
+    epgState: EpgState,
+    now: Long,
+    onChannelClick: (List<Channel>, Int) -> Unit
+) {
+    if (epgState is EpgState.Failed) {
+        Message(epgState.message, isError = true)
+        return
+    }
+    if (epgState !is EpgState.Ready) {
+        Loading()
+        return
+    }
+    val context = LocalContext.current
+    val matches = remember(epgState.data, channels, now / 60_000L) {
+        MatchFinder.today(epgState.data, channels, now)
+    }
+    var opened by remember { mutableStateOf<Match?>(null) }
+
+    val match = opened
+    if (match != null) {
+        NovaChoiceDialog(
+            title = match.title,
+            options = match.channels.mapIndexed { index, channel ->
+                ChoiceOption(channel.name) { onChannelClick(match.channels, index) }
+            },
+            onDismiss = { opened = null }
+        )
+    }
+
+    if (matches.isEmpty()) {
+        Message("در EPG امروز بازی‌ای پیدا نشد.", isError = false)
+        return
+    }
+    LazyColumn(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(vertical = 6.dp, horizontal = 4.dp),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        itemsIndexed(matches, key = { i, _ -> i }) { _, item ->
+            val source = remember { MutableInteractionSource() }
+            Column(
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .novaFocusSurface(
+                        interactionSource = source,
+                        shape = RoundedCornerShape(12.dp),
+                        unfocusedContainerColor = NovaSurface,
+                        onClick = { opened = item }
+                    )
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+            ) {
+                Text(
+                    text = item.title,
+                    color = NovaTextPrimary,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                val time = EpgFormat.range(context, item.program)
+                val live = if (item.program.start <= now) "● زنده   " else ""
+                Text(
+                    text = "$live$time   •   ${item.channels.size} کانال",
+                    color = if (item.program.start <= now) NovaCyanBright else NovaTextSecondary,
+                    fontSize = 13.sp
+                )
             }
         }
     }

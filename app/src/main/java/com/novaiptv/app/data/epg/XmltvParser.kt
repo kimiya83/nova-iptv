@@ -21,6 +21,34 @@ object XmltvParser {
     private const val PAST_MS = 3L * 3600_000L
     private const val FUTURE_MS = 36L * 3600_000L
 
+    /** فقط بخش کانال‌ها خوانده می‌شود؛ با رسیدن به اولین برنامه متوقف می‌شود. */
+    fun listChannels(input: InputStream): List<Pair<String, String>> {
+        val parser = Xml.newPullParser()
+        parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
+        parser.setInput(input, null)
+        val result = ArrayList<Pair<String, String>>()
+        var id: String? = null
+        var name: String? = null
+        var event = parser.eventType
+        while (event != XmlPullParser.END_DOCUMENT) {
+            if (event == XmlPullParser.START_TAG) {
+                when (parser.name) {
+                    "programme" -> if (result.isNotEmpty()) return result
+                    "channel" -> {
+                        id = parser.getAttributeValue(null, "id")?.trim()?.lowercase()
+                        name = null
+                    }
+                    "display-name" -> if (name == null) name = parser.nextText().trim()
+                }
+            } else if (event == XmlPullParser.END_TAG && parser.name == "channel") {
+                id?.takeIf { it.isNotEmpty() }?.let { result.add(it to (name?.takeIf { n -> n.isNotEmpty() } ?: it)) }
+                id = null
+            }
+            event = parser.next()
+        }
+        return result
+    }
+
     suspend fun parse(
         input: InputStream,
         wantedIds: Set<String>,

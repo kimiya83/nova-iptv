@@ -1,5 +1,6 @@
 package com.novaiptv.app.player
 
+import com.novaiptv.app.data.NovaUserAgent
 import android.content.Context
 import android.view.SurfaceView
 import androidx.annotation.OptIn
@@ -35,9 +36,9 @@ interface ExoCallbacks {
 @OptIn(UnstableApi::class)
 object ExoEngine {
 
-    private const val USER_AGENT = "VLC/3.0.18 LibVLC/3.0.18"
 
     private var player: ExoPlayer? = null
+    private var httpFactory: DefaultHttpDataSource.Factory? = null
     private var listener: Player.Listener? = null
 
     // مقادیر بافر و تعداد تلاش مجدد از PlayerSettings خوانده می‌شوند (تنظیمات ← پخش و تصویر).
@@ -62,10 +63,11 @@ object ExoEngine {
         val profile = PlayerSettings.bufferProfile(app)
         val retries = PlayerSettings.retryCount(app)
         val http = DefaultHttpDataSource.Factory()
-            .setUserAgent(USER_AGENT)
+            .setUserAgent(NovaUserAgent.value)
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(10_000)
             .setReadTimeoutMs(15_000)
+        httpFactory = http
         val dataSource = DefaultDataSource.Factory(app, http)
 
         val mediaSourceFactory = DefaultMediaSourceFactory(dataSource)
@@ -94,8 +96,11 @@ object ExoEngine {
             .build()
     }
 
-    fun player(context: Context): ExoPlayer =
-        player ?: build(context).also { player = it }
+    fun player(context: Context): ExoPlayer {
+        // تغییر User-Agent روی اتصال‌های بعدی اعمال می‌شود
+        httpFactory?.setUserAgent(NovaUserAgent.value)
+        return player ?: build(context).also { player = it }
+    }
 
     fun setSurface(context: Context, surface: SurfaceView) {
         try {

@@ -1,5 +1,6 @@
 package com.novaiptv.app.player
 
+import com.novaiptv.app.data.NovaUserAgent
 import android.content.Context
 import android.net.Uri
 import org.videolan.libvlc.LibVLC
@@ -82,6 +83,7 @@ object VlcEngine {
             val media = Media(lib(context), Uri.parse(url))
             try {
                 media.setHWDecoderEnabled(mode(context).hardware, false)
+                media.addOption(":http-user-agent=${NovaUserAgent.value}")
                 if (startMs > 0L) media.addOption(":start-time=${startMs / 1000}")
                 p.media = media
             } finally {

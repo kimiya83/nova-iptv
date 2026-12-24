@@ -1,5 +1,6 @@
 package com.novaiptv.app.data.playlist
 
+import com.novaiptv.app.data.NovaUserAgent
 import android.content.Context
 import android.net.Uri
 import com.novaiptv.app.data.ChannelDiskCache
@@ -69,6 +70,7 @@ class PlaylistRepository(context: Context) {
             writeStateToDisk(nextList, nextActiveId)
             _playlists.value = nextList
             _activeId.value = nextActiveId
+            syncUserAgent()
             normalized
         }
     }
@@ -97,6 +99,7 @@ class PlaylistRepository(context: Context) {
 
             writeStateToDisk(nextList, nextActiveId)
             _playlists.value = nextList
+            syncUserAgent()
         }
     }
 
@@ -118,6 +121,7 @@ class PlaylistRepository(context: Context) {
             ChannelDiskCache.delete(appContext, id)
             _playlists.value = nextList
             _activeId.value = nextActiveId
+            syncUserAgent()
         }
     }
 
@@ -129,15 +133,29 @@ class PlaylistRepository(context: Context) {
 
             writeStateToDisk(current, id)
             _activeId.value = id
+            syncUserAgent()
         }
     }
 
     fun hostOf(url: String): String = Companion.hostOf(url)
 
+    /** برای بازیابی پشتیبان: همهٔ لیست‌ها جایگزین می‌شوند. */
+    suspend fun replaceAll(list: List<Playlist>, activeId: String?) = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            writeStateToDisk(list, activeId)
+            _playlists.value = list
+            _activeId.value = activeId
+        }
+    }
+
     private fun ensureLoadedLocked() {
         if (!_isLoaded.value) {
             loadLocked()
         }
+    }
+
+    private fun syncUserAgent() {
+        NovaUserAgent.use(_playlists.value.firstOrNull { it.id == _activeId.value }?.userAgent)
     }
 
     private fun loadLocked() {
@@ -149,6 +167,7 @@ class PlaylistRepository(context: Context) {
         }
         _playlists.value = loadedList
         _activeId.value = resolvedActiveId
+        syncUserAgent()
         _isLoaded.value = true
     }
 
@@ -194,6 +213,7 @@ class PlaylistRepository(context: Context) {
                             username = obj.optString("username"),
                             password = secret("password"),
                             epgUrl = secret("epgUrl"),
+                            userAgent = obj.optString("userAgent"),
                             createdAt = obj.optLong("createdAt", 0L),
                             lastUsedAt = obj.optLong("lastUsedAt", 0L)
                         )
@@ -239,6 +259,7 @@ class PlaylistRepository(context: Context) {
                         put("username", item.username)
                         put("password", SecretStore.encrypt(item.password))
                         put("epgUrl", SecretStore.encrypt(item.epgUrl))
+                        put("userAgent", item.userAgent)
                         put("createdAt", item.createdAt)
                         put("lastUsedAt", item.lastUsedAt)
                     }

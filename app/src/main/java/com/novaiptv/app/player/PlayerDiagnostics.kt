@@ -1,5 +1,6 @@
 package com.novaiptv.app.player
 
+import com.novaiptv.app.data.NovaUserAgent
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -50,7 +51,7 @@ object PlayerDiagnostics {
             try {
                 val request = Request.Builder()
                     .url(url)
-                    .header("User-Agent", "VLC/3.0.18 LibVLC/3.0.18")
+                    .header("User-Agent", NovaUserAgent.value)
                     .build()
                 client.newCall(request).execute().use { response ->
                     val code = response.code

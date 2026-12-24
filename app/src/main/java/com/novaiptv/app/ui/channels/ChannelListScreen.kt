@@ -147,6 +147,7 @@ import com.novaiptv.app.ui.components.QualityChoice
 import com.novaiptv.app.ui.components.NovaPillButton
 import com.novaiptv.app.ui.components.engineOptions
 import com.novaiptv.app.ui.components.longOkPress
+import com.novaiptv.app.data.epg.ChannelEpgPrefs
 import com.novaiptv.app.ui.components.parseBackend
 import com.novaiptv.app.ui.components.speedColor
 import com.novaiptv.app.ui.theme.NovaError
@@ -501,24 +502,14 @@ fun ChannelListScreen(
             groups = (uiState as? ChannelListUiState.Loaded)?.groups ?: emptyList(),
             inHistory = history.any { it.playlistId == editPlaylistId && it.url in menuUrls },
             canMove = selectedGroup != GROUP_ALL,
-            onMove = { move ->
-                val list = filteredChannels.toMutableList()
-                val from = list.indexOfFirst { it.url == menuChannel.url }
-                if (from >= 0) {
-                    val to = when (move) {
-                        ChannelMove.UP -> from - 1
-                        ChannelMove.DOWN -> from + 1
-                        ChannelMove.FIRST -> 0
-                        ChannelMove.LAST -> list.lastIndex
-                    }.coerceIn(0, list.lastIndex)
-                    list.add(to, list.removeAt(from))
-                    val urls = list.flatMap { ch -> listOf(ch.url) + ch.variants.map { it.url } }.distinct()
-                    ChannelEditsStore.of(context).update(editPlaylistId) {
-                        it.copy(channelOrder = it.channelOrder + (selectedGroup to urls))
-                    }
-                    focusedChannelIndex = to
-                    reloadTrigger++
+            moveList = filteredChannels,
+            onSaveOrder = { list ->
+                val urls = list.flatMap { ch -> listOf(ch.url) + ch.variants.map { it.url } }.distinct()
+                ChannelEditsStore.of(context).update(editPlaylistId) {
+                    it.copy(channelOrder = it.channelOrder + (selectedGroup to urls))
                 }
+                focusedChannelIndex = list.indexOfFirst { it.url == menuChannel.url }.coerceAtLeast(0)
+                reloadTrigger++
             },
             onToggleFavorite = {
                 coroutineScope.launch {
@@ -538,6 +529,10 @@ fun ChannelListScreen(
                 }
             },
             onChanged = { reloadTrigger++ },
+            loadEpgChannels = {
+                val playlist = (uiState as? ChannelListUiState.Loaded)?.playlist ?: activePlaylist
+                if (playlist == null) emptyList() else epgRepo.listChannels(playlist)
+            },
             onDismiss = { channelMenu = null }
         )
     }
@@ -648,7 +643,7 @@ fun ChannelListScreen(
     }
 
     val previewChannel = filteredChannels.getOrNull(focusedChannelIndex)
-    val previewNowNext = remember(previewChannel, epgState, nowMs) {
+    val previewNowNext = remember(previewChannel, epgState, nowMs, ChannelEpgPrefs.version) {
         if (previewChannel == null) NowNext(null, null)
         else {
             val ready = (epgState as? EpgState.Ready)?.data

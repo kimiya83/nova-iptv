@@ -1,5 +1,6 @@
 package com.novaiptv.app.ui.settings
 
+import com.novaiptv.app.data.NovaUserAgent
 import com.novaiptv.app.ui.theme.nova
 import android.content.Context
 import android.net.ConnectivityManager
@@ -122,7 +123,7 @@ private fun InfoColumn(title: String, rows: InfoRows, modifier: Modifier) {
 }
 
 private fun get(url: String): String? = runCatching {
-    val request = Request.Builder().url(url).header("User-Agent", "VLC/3.0.20 LibVLC/3.0.20").build()
+    val request = Request.Builder().url(url).header("User-Agent", NovaUserAgent.value).build()
     client.newCall(request).execute().use { if (it.isSuccessful) it.body?.string() else null }
 }.getOrNull()
 

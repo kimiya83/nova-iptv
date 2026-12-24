@@ -1,5 +1,6 @@
 package com.novaiptv.app.data.epg
 
+import com.novaiptv.app.data.NovaUserAgent
 import android.content.Context
 import android.net.Uri
 import com.novaiptv.app.R
@@ -47,7 +48,6 @@ class EpgRepository(context: Context) {
         current?.nowNext(channel, nowMs) ?: NowNext(null, null)
 
     private companion object {
-        const val USER_AGENT = "VLC/3.0.20 LibVLC/3.0.20"
         const val TTL_MS = 6L * 3600_000L
 
         val client: OkHttpClient by lazy {
@@ -64,8 +64,36 @@ class EpgRepository(context: Context) {
         }
     }
 
+    /** همهٔ کانال‌های فایل EPG (شناسه و نام) برای تطبیق دستی. */
+    suspend fun listChannels(playlist: Playlist): List<Pair<String, String>> = withContext(Dispatchers.IO) {
+        val custom = playlist.epgUrl.trim()
+        val urls = (if (custom.startsWith("http", ignoreCase = true)) listOf(custom) else emptyList()) +
+            autoSources(playlist)
+        for (url in urls) {
+            try {
+                val request = Request.Builder().url(url).header("User-Agent", NovaUserAgent.value).build()
+                val found = client.newCall(request).execute().use { response ->
+                    val body = response.body
+                    if (response.code != 200 || body == null) {
+                        emptyList()
+                    } else {
+                        XmltvParser.listChannels(
+                            maybeGunzip(BufferedInputStream(body.byteStream(), 64 * 1024))
+                        )
+                    }
+                }
+                if (found.isNotEmpty()) return@withContext found
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // منبع بعدی
+            }
+        }
+        emptyList()
+    }
+
     private suspend fun loadLocked(playlist: Playlist, channels: List<Channel>, force: Boolean) {
-        val sourceKey = "${playlist.id}|${playlist.epgUrl}|${playlist.resolvedUrl().hashCode()}|${channels.size}"
+        val sourceKey = "${playlist.id}|${playlist.epgUrl}|${playlist.resolvedUrl().hashCode()}|${channels.size}|${ChannelEpgPrefs.allMatches().sorted().hashCode()}"
         val cacheFile = File(appContext.cacheDir, "epg_${playlist.id}.json")
 
         if (!force) {
@@ -88,6 +116,7 @@ class EpgRepository(context: Context) {
             .map { it.tvgId.trim().lowercase() }
             .filter { it.isNotEmpty() }
             .toHashSet()
+        wantedIds.addAll(ChannelEpgPrefs.allMatches())
         val wantedNames = channels.asSequence()
             .map { normalizeChannelName(it.name) }
             .filter { it.isNotEmpty() }
@@ -159,7 +188,7 @@ class EpgRepository(context: Context) {
     private fun headerEpgUrls(m3uUrl: String): List<String> {
         if (!m3uUrl.startsWith("http", ignoreCase = true)) return emptyList()
         return try {
-            val request = Request.Builder().url(m3uUrl).header("User-Agent", USER_AGENT).build()
+            val request = Request.Builder().url(m3uUrl).header("User-Agent", NovaUserAgent.value).build()
             client.newCall(request).execute().use { response ->
                 if (response.code != 200) return@use emptyList()
                 val line = response.body?.charStream()?.buffered()?.use { reader ->
@@ -188,7 +217,7 @@ class EpgRepository(context: Context) {
         wantedNames: Set<String>,
         nowMs: Long
     ): XmltvResult {
-        val request = Request.Builder().url(url).header("User-Agent", USER_AGENT).build()
+        val request = Request.Builder().url(url).header("User-Agent", NovaUserAgent.value).build()
         return client.newCall(request).execute().use { response ->
             if (response.code != 200) throw HttpStatusException(response.code)
             val body = response.body ?: throw IOException("empty body")

@@ -119,6 +119,7 @@ fun AddPlaylistScreen(
     // Keep password in plain remember so it is never persisted in saved state.
     var password by remember(formKey) { mutableStateOf(initialPlaylist?.password.orEmpty()) }
     var epgUrl by rememberSaveable(formKey) { mutableStateOf(initialPlaylist?.epgUrl.orEmpty()) }
+    var userAgent by rememberSaveable(formKey) { mutableStateOf(initialPlaylist?.userAgent.orEmpty()) }
     var passwordVisible by remember(formKey) { mutableStateOf(false) }
 
     var nameError by remember(formKey) { mutableStateOf<ValidationError?>(null) }
@@ -137,6 +138,7 @@ fun AddPlaylistScreen(
     val passwordFocus = remember { FocusRequester() }
     val saveFocus = remember { FocusRequester() }
     val epgFocus = remember { FocusRequester() }
+    val userAgentFocus = remember { FocusRequester() }
     val cancelFocus = remember { FocusRequester() }
 
     LaunchedEffect(formKey) {
@@ -179,6 +181,7 @@ fun AddPlaylistScreen(
                                 type = PlaylistType.M3U,
                                 m3uUrl = m3uUrl.trim(),
                                 epgUrl = cleanEpgUrl(epgUrl),
+                                userAgent = userAgent.trim(),
                                 createdAt = createdAt,
                                 lastUsedAt = lastUsedAt
                             )
@@ -212,6 +215,7 @@ fun AddPlaylistScreen(
                                 username = username.trim(),
                                 password = password,
                                 epgUrl = cleanEpgUrl(epgUrl),
+                                userAgent = userAgent.trim(),
                                 createdAt = createdAt,
                                 lastUsedAt = lastUsedAt
                             )
@@ -464,6 +468,30 @@ fun AddPlaylistScreen(
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Uri,
                         autoCorrectEnabled = false,
+                        imeAction = ImeAction.Next
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onNext = {
+                            keyboardController?.hide()
+                            runCatching { userAgentFocus.requestFocus() }
+                        }
+                    ),
+                    fieldModifier = Modifier
+                        .focusRequester(epgFocus)
+                        .focusProperties {
+                            up = if (mode == PlaylistMode.M3U) m3uUrlFocus else passwordFocus
+                            down = userAgentFocus
+                        }
+                )
+
+                PlaylistInputField(
+                    label = "User-Agent (اختیاری)",
+                    value = userAgent,
+                    onValueChange = { userAgent = it },
+                    error = null,
+                    forceLtrInput = true,
+                    keyboardOptions = KeyboardOptions(
+                        autoCorrectEnabled = false,
                         imeAction = ImeAction.Done
                     ),
                     keyboardActions = KeyboardActions(
@@ -473,9 +501,9 @@ fun AddPlaylistScreen(
                         }
                     ),
                     fieldModifier = Modifier
-                        .focusRequester(epgFocus)
+                        .focusRequester(userAgentFocus)
                         .focusProperties {
-                            up = if (mode == PlaylistMode.M3U) m3uUrlFocus else passwordFocus
+                            up = epgFocus
                             down = saveFocus
                         }
                 )
@@ -494,7 +522,7 @@ fun AddPlaylistScreen(
                         modifier = Modifier
                             .focusRequester(saveFocus)
                             .focusProperties {
-                                up = epgFocus
+                                up = userAgentFocus
                                 down = saveFocus
                             }
                     )
@@ -506,7 +534,7 @@ fun AddPlaylistScreen(
                         modifier = Modifier
                             .focusRequester(cancelFocus)
                             .focusProperties {
-                                up = epgFocus
+                                up = userAgentFocus
                                 down = cancelFocus
                             }
                     )
