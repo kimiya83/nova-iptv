@@ -591,9 +591,6 @@ fun SearchScreenContent(
                             .focusRequester(searchFieldFocus)
                             .focusProperties {
                                 up = backFocus
-                                if (hasResults) {
-                                    down = firstResultFocus
-                                }
                             }
                     )
 
