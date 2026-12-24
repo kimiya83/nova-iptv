@@ -93,7 +93,7 @@ class EpgRepository(context: Context) {
     }
 
     private suspend fun loadLocked(playlist: Playlist, channels: List<Channel>, force: Boolean) {
-        val sourceKey = "${playlist.id}|${playlist.epgUrl}|${playlist.resolvedUrl().hashCode()}|${channels.size}|${ChannelEpgPrefs.allMatches().sorted().hashCode()}"
+        val sourceKey = "${playlist.id}|${playlist.epgUrl.hashCode()}|${playlist.resolvedUrl().hashCode()}|${channels.size}|${ChannelEpgPrefs.allMatches().sorted().hashCode()}"
         val cacheFile = File(appContext.cacheDir, "epg_${playlist.id}.json")
 
         if (!force) {
