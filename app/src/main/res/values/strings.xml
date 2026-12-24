@@ -20,6 +20,7 @@
     <string name="channels_loading">Loading channels…</string>
     <string name="epg_invalid_format">The TV guide format is invalid</string>
     <string name="epg_no_data">No guide data available</string>
+    <string name="epg_no_match">Guide downloaded but no channels matched. Use Match EPG on a channel or set a better EPG URL.</string>
     <string name="error_field_required">This field is required</string>
     <string name="error_http_code">Server error (%1$d)</string>
     <string name="error_invalid_playlist_format">Invalid playlist format</string>
