@@ -31,21 +31,19 @@ import java.util.zip.GZIPInputStream
 /**
  * راهنمای برنامه‌ها (XMLTV). منبع‌ها به ترتیب:
  * ۱) آدرس دلخواه کاربر ۲) xmltv.php ارائه‌دهندهٔ Xtream ۳) آدرس url-tvg داخل هدر M3U.
+ *
+ * state و current بین همهٔ نمونه‌های کلاس مشترک است تا preload در Application
+ * و صفحهٔ لایو/Guide یک داده را ببینند.
  */
 class EpgRepository(context: Context) {
 
     private val appContext = context.applicationContext
-    private val mutex = Mutex()
 
-    private val _state = MutableStateFlow<EpgState>(EpgState.Idle)
-    val state: StateFlow<EpgState> = _state.asStateFlow()
-
-    @Volatile
-    private var current: EpgData? = null
+    val state: StateFlow<EpgState> = Shared.state.asStateFlow()
 
     /** برای نمایش سریع در پلیر؛ اگر هنوز بارگذاری نشده باشد null است. */
     fun nowNext(channel: Channel, nowMs: Long = System.currentTimeMillis()): NowNext =
-        current?.nowNext(channel, nowMs) ?: NowNext(null, null)
+        Shared.current?.nowNext(channel, nowMs) ?: NowNext(null, null)
 
     private companion object {
         const val TTL_MS = 6L * 3600_000L
@@ -53,13 +51,33 @@ class EpgRepository(context: Context) {
         val client: OkHttpClient by lazy {
             OkHttpClient.Builder()
                 .connectTimeout(15, TimeUnit.SECONDS)
-                .readTimeout(60, TimeUnit.SECONDS)
+                .readTimeout(90, TimeUnit.SECONDS)
                 .build()
         }
     }
 
+    private object Shared {
+        val mutex = Mutex()
+        val state = MutableStateFlow<EpgState>(EpgState.Idle)
+        @Volatile var current: EpgData? = null
+        @Volatile var lastKey: String = ""
+    }
+
+    /**
+     * اگر هنوز لود نشده یا منقضی شده، بارگذاری می‌کند؛ اگر Ready/Loading باشد کاری نمی‌کند.
+     */
+    suspend fun ensureLoaded(playlist: Playlist, channels: List<Channel>) {
+        val s = Shared.state.value
+        if (s is EpgState.Loading) return
+        if (s is EpgState.Ready) {
+            val data = s.data
+            if (System.currentTimeMillis() - data.loadedAt < TTL_MS) return
+        }
+        load(playlist, channels, force = false)
+    }
+
     suspend fun load(playlist: Playlist, channels: List<Channel>, force: Boolean = false) {
-        mutex.withLock {
+        Shared.mutex.withLock {
             withContext(Dispatchers.IO) { loadLocked(playlist, channels, force) }
         }
     }
@@ -93,32 +111,33 @@ class EpgRepository(context: Context) {
     }
 
     private suspend fun loadLocked(playlist: Playlist, channels: List<Channel>, force: Boolean) {
-        val sourceKey = "${playlist.id}|${playlist.epgUrl.hashCode()}|${playlist.resolvedUrl().hashCode()}|${channels.size}|${ChannelEpgPrefs.allMatches().sorted().hashCode()}"
+        val sourceKey = "${playlist.id}|${playlist.epgUrl}|${playlist.resolvedUrl().hashCode()}|${channels.size}|${ChannelEpgPrefs.allMatches().sorted().hashCode()}"
         val cacheFile = File(appContext.cacheDir, "epg_${playlist.id}.json")
 
         if (!force) {
             val cached = readCache(cacheFile, sourceKey)
             if (cached != null) {
-                current = cached
-                _state.value = EpgState.Ready(cached)
+                Shared.current = cached
+                Shared.state.value = EpgState.Ready(cached)
                 return
             }
-            val inMemory = current
+            val inMemory = Shared.current
             if (inMemory != null && System.currentTimeMillis() - inMemory.loadedAt < TTL_MS &&
-                _state.value is EpgState.Ready && lastKey == sourceKey
+                Shared.state.value is EpgState.Ready && Shared.lastKey == sourceKey
             ) {
                 return
             }
         }
 
-        _state.value = EpgState.Loading
+        Shared.state.value = EpgState.Loading
         val wantedIds = channels.asSequence()
             .map { it.tvgId.trim().lowercase() }
             .filter { it.isNotEmpty() }
             .toHashSet()
         wantedIds.addAll(ChannelEpgPrefs.allMatches())
         val wantedNames = channels.asSequence()
-            .map { normalizeChannelName(it.name) }
+            .flatMap { ch -> sequenceOf(ch.name) + ch.variants.asSequence().map { it.name } }
+            .map { normalizeChannelName(it) }
             .filter { it.isNotEmpty() }
             .toHashSet()
         val now = System.currentTimeMillis()
@@ -131,7 +150,12 @@ class EpgRepository(context: Context) {
                 if (result != null) return
                 try {
                     val r = download(url, wantedIds, wantedNames, now)
-                    if (r.programs.isNotEmpty()) result = r
+                    if (r.programs.isNotEmpty()) {
+                        result = r
+                    } else if (lastError == null) {
+                        // دانلود OK بود ولی هیچ کانالی match نشد
+                        lastError = appContext.getString(R.string.epg_no_match)
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: SocketTimeoutException) {
@@ -156,19 +180,18 @@ class EpgRepository(context: Context) {
 
         val parsed = result
         if (parsed == null) {
-            _state.value = EpgState.Failed(lastError ?: appContext.getString(R.string.epg_no_data))
+            Shared.state.value = EpgState.Failed(
+                lastError ?: appContext.getString(R.string.epg_no_data)
+            )
             return
         }
 
         val data = EpgData(parsed.programs, parsed.nameToId, now)
-        current = data
-        lastKey = sourceKey
+        Shared.current = data
+        Shared.lastKey = sourceKey
         writeCache(cacheFile, sourceKey, data)
-        _state.value = EpgState.Ready(data)
+        Shared.state.value = EpgState.Ready(data)
     }
-
-    @Volatile
-    private var lastKey: String = ""
 
     private class HttpStatusException(val code: Int) : IOException("HTTP $code")
 
@@ -178,7 +201,10 @@ class EpgRepository(context: Context) {
                 val base = playlist.serverUrl.trim().trimEnd('/')
                 val user = Uri.encode(playlist.username.trim())
                 val pass = Uri.encode(playlist.password)
-                listOf("$base/xmltv.php?username=$user&password=$pass")
+                listOf(
+                    "$base/xmltv.php?username=$user&password=$pass",
+                    "$base/player_api.php?username=$user&password=$pass&action=get_simple_data_table"
+                )
             }
             PlaylistType.M3U -> headerEpgUrls(playlist.m3uUrl.trim())
         }
@@ -192,15 +218,21 @@ class EpgRepository(context: Context) {
             client.newCall(request).execute().use { response ->
                 if (response.code != 200) return@use emptyList()
                 val line = response.body?.charStream()?.buffered()?.use { reader ->
-                    val buf = CharArray(4096)
+                    val buf = CharArray(8192)
                     val n = reader.read(buf)
                     if (n <= 0) "" else String(buf, 0, n).lineSequence().firstOrNull().orEmpty()
                 }.orEmpty()
-                val match = Regex("""(?:url-tvg|x-tvg-url|tvg-url)\s*=\s*"([^"]+)"""", RegexOption.IGNORE_CASE)
-                    .find(line)
+                val match = Regex(
+                    """(?:url-tvg|x-tvg-url|tvg-url)\s*=\s*"([^"]+)"""",
+                    RegexOption.IGNORE_CASE
+                ).find(line)
+                    ?: Regex(
+                        """(?:url-tvg|x-tvg-url|tvg-url)\s*=\s*([^\s,]+)""",
+                        RegexOption.IGNORE_CASE
+                    ).find(line)
                 match?.groupValues?.get(1)
                     ?.split(',')
-                    ?.map { it.trim() }
+                    ?.map { it.trim().trim('"') }
                     ?.filter { it.startsWith("http", ignoreCase = true) }
                     .orEmpty()
             }
@@ -266,7 +298,7 @@ class EpgRepository(context: Context) {
                     names[k] = nObj.getString(k)
                 }
             }
-            lastKey = sourceKey
+            Shared.lastKey = sourceKey
             EpgData(programs, names, loadedAt)
         } catch (e: Exception) {
             null
