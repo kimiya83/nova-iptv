@@ -1,6 +1,7 @@
 package com.novaiptv.app.data.xtream
 
 import android.content.Context
+import com.novaiptv.app.data.NovaHttpClient
 import com.novaiptv.app.data.NovaUserAgent
 import com.novaiptv.app.data.playlist.Playlist
 import com.novaiptv.app.data.playlist.PlaylistRepository
@@ -23,8 +24,9 @@ object AccountStatus {
         data object Unavailable : Expiry
     }
 
+    // اشتراک‌گذاری ConnectionPool و Dispatcher با بقیه بخش‌ها
     private val client by lazy {
-        OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS).build()
+        NovaHttpClient.withTimeouts(callSec = 20)
     }
 
     // با هر بار برگشتن به صفحه‌ی اصلی دوباره از سرور پرسیده نشود

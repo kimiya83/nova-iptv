@@ -1,5 +1,6 @@
 package com.novaiptv.app.player
 
+import com.novaiptv.app.data.NovaHttpClient
 import com.novaiptv.app.data.NovaUserAgent
 import android.content.Context
 import android.net.ConnectivityManager
@@ -23,12 +24,15 @@ sealed class PlayError {
 
 object PlayerDiagnostics {
 
-    private val client: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(6, TimeUnit.SECONDS)
-        .readTimeout(6, TimeUnit.SECONDS)
-        .callTimeout(8, TimeUnit.SECONDS)
-        .followRedirects(true)
-        .build()
+    // اشتراک‌گذاری pool و تردها با بقیه بخش‌ها با timeout کوتاه برای تشخیص خطای پخش
+    private val client: OkHttpClient by lazy {
+        NovaHttpClient.withTimeouts(
+            connectSec = 6,
+            readSec = 6,
+            callSec = 8,
+            followRedirects = true
+        )
+    }
 
     fun isOnline(context: Context): Boolean {
         return try {

@@ -42,6 +42,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import com.novaiptv.app.data.NovaHttpClient
 import org.json.JSONObject
 import java.net.Inet4Address
 import java.net.NetworkInterface
@@ -52,8 +53,9 @@ import java.util.concurrent.TimeUnit
 
 private const val LOADING = "…"
 
+// اشتراک‌گذاری pool و تردها با بقیه بخش‌ها
 private val client by lazy {
-    OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS).build()
+    NovaHttpClient.withTimeouts(callSec = 20)
 }
 
 private typealias InfoRows = List<Pair<String, String>>

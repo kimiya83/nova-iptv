@@ -1,5 +1,6 @@
 package com.novaiptv.app.data.epg
 
+import com.novaiptv.app.data.NovaHttpClient
 import com.novaiptv.app.data.NovaUserAgent
 import android.content.Context
 import android.net.Uri
@@ -61,11 +62,9 @@ class EpgRepository(context: Context) {
     internal companion object {
         const val TTL_MS = 6L * 3600_000L
 
+        // اشتراک‌گذاری pool و تردها با بقیه بخش‌ها، با readTimeout طولانی‌تر برای دانلود فایل EPG
         val client: OkHttpClient by lazy {
-            OkHttpClient.Builder()
-                .connectTimeout(15, TimeUnit.SECONDS)
-                .readTimeout(90, TimeUnit.SECONDS)
-                .build()
+            NovaHttpClient.withTimeouts(connectSec = 15, readSec = 90)
         }
 
         // بررسی Content-Type برای رد پاسخ‌های JSON/HTML

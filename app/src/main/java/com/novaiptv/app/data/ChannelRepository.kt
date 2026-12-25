@@ -44,13 +44,9 @@ class ChannelRepository(context: Context) {
     private companion object {
 
 
-        val httpClient: OkHttpClient by lazy {
-            OkHttpClient.Builder()
-                .connectTimeout(15, TimeUnit.SECONDS)
-                .readTimeout(15, TimeUnit.SECONDS)
-                .writeTimeout(15, TimeUnit.SECONDS)
-                .build()
-        }
+        // استفاده از کلاینت مشترک برای کاهش مصرف رم و ترد روی Android TV
+        val httpClient: OkHttpClient
+            get() = NovaHttpClient.shared
 
         // کش موقت حافظه تا با برگشت از پلیر یا تغییر زبان، لیست بزرگ دوباره دانلود نشود.
         val channelCache = ConcurrentHashMap<String, List<Channel>>()

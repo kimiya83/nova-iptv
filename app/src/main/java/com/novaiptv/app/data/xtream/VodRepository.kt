@@ -1,5 +1,6 @@
 package com.novaiptv.app.data.xtream
 
+import com.novaiptv.app.data.NovaHttpClient
 import com.novaiptv.app.data.NovaUserAgent
 import android.content.Context
 import android.net.Uri
@@ -40,11 +41,9 @@ class VodRepository(context: Context) {
 
     private companion object {
 
+        // اشتراک‌گذاری pool و تردها با بقیه بخش‌ها، با readTimeout طولانی‌تر برای فهرست VOD
         val client: OkHttpClient by lazy {
-            OkHttpClient.Builder()
-                .connectTimeout(15, TimeUnit.SECONDS)
-                .readTimeout(40, TimeUnit.SECONDS)
-                .build()
+            NovaHttpClient.withTimeouts(connectSec = 15, readSec = 40)
         }
 
         // کش حافظه: کلید شامل شناسهٔ لیست، عملیات و دسته است.
