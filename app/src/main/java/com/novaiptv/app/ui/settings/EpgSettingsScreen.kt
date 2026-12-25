@@ -52,12 +52,6 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.outlined.CheckBox
-import androidx.compose.material.icons.outlined.CheckBoxOutlineBlank
-import androidx.compose.ui.platform.LocalConfiguration
-import java.util.Locale
 import com.novaiptv.app.R
 import com.novaiptv.app.data.epg.EpgSourcesPrefs
 import com.novaiptv.app.localization.LocaleFormatter
@@ -81,8 +75,6 @@ fun EpgSettingsScreen(
     val context = LocalContext.current
     val prefsVersion = EpgSourcesPrefs.version
     val sources = remember(prefsVersion) { EpgSourcesPrefs.getUrls(context) }
-    val enabledPresets = remember(prefsVersion) { EpgSourcesPrefs.enabledPresets(context) }
-    val locale = LocalConfiguration.current.locales[0]
 
     var input by remember { mutableStateOf("") }
     var feedback by remember { mutableStateOf<String?>(null) }
@@ -134,29 +126,6 @@ fun EpgSettingsScreen(
             color = NovaTextSecondary,
             fontSize = 14.sp
         )
-
-        Text(
-            text = stringResource(R.string.epg_presets_title),
-            color = NovaTextPrimary,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold
-        )
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
-        ) {
-            items(EpgSourcesPrefs.presets, key = { it }) { code ->
-                // کد کشور بریتانیا در جاوا GB است
-                val country = Locale("", if (code == "uk") "GB" else code.uppercase(Locale.US))
-                NovaPillButton(
-                    icon = if (code in enabledPresets) Icons.Outlined.CheckBox
-                    else Icons.Outlined.CheckBoxOutlineBlank,
-                    text = country.getDisplayCountry(locale),
-                    onClick = { EpgSourcesPrefs.togglePreset(context, code) },
-                    modifier = Modifier.testTag("epg_preset_$code")
-                )
-            }
-        }
 
         // ورودی چندخطی تا کاربر بتواند یک یا چند آدرس EPG را با خط جدید یا کاما اضافه کند
         Row(

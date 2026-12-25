@@ -1,6 +1,5 @@
 package com.novaiptv.app.ui.sports
 
-import com.novaiptv.app.ui.components.ChannelLogo
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -49,6 +48,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.novaiptv.app.R
 import com.novaiptv.app.data.Channel
 import com.novaiptv.app.data.ChannelEditsStore
@@ -535,7 +535,14 @@ private fun Logo(channel: Channel) {
             .background(NovaBackgroundElevated),
         contentAlignment = Alignment.Center
     ) {
-        ChannelLogo(channel) {
+        if (channel.logo.isNotBlank()) {
+            AsyncImage(
+                model = channel.logo,
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
             Text(channel.name.take(1), color = NovaTextSecondary, fontSize = 20.sp)
         }
     }

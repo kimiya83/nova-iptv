@@ -1,9 +1,6 @@
 package com.novaiptv.app.ui.home
 
 import android.content.Context
-import android.net.ConnectivityManager
-import android.net.Network
-import android.net.NetworkCapabilities
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -38,7 +35,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -69,6 +65,7 @@ import androidx.compose.ui.unit.sp
 import com.novaiptv.app.R
 import com.novaiptv.app.data.xtream.AccountStatus
 import com.novaiptv.app.ui.channels.resolveLocalIpAddress
+import com.novaiptv.app.ui.channels.rememberNetworkConnected
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.novaiptv.app.localization.LocaleFormatter
@@ -119,7 +116,7 @@ fun HomeScreen(
         }
     }
 
-    val isConnected = rememberNetworkConnectedState(context)
+    val isConnected = rememberNetworkConnected(context)
 
     var localIp by remember { mutableStateOf("—") }
     LaunchedEffect(isConnected) {
@@ -597,67 +594,6 @@ fun HomeScreen(
     }
 }
 
-@Composable
-private fun rememberNetworkConnectedState(context: Context): Boolean {
-    val connectivityManager = remember(context) {
-        runCatching {
-            context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-        }.getOrNull()
-    }
-
-    var isConnected by remember(connectivityManager) {
-        mutableStateOf(checkNetworkConnected(connectivityManager))
-    }
-
-    DisposableEffect(connectivityManager) {
-        if (connectivityManager == null) {
-            onDispose { }
-        } else {
-            val callback = object : ConnectivityManager.NetworkCallback() {
-                override fun onAvailable(network: Network) {
-                    isConnected = checkNetworkConnected(connectivityManager)
-                }
-
-                override fun onLost(network: Network) {
-                    isConnected = checkNetworkConnected(connectivityManager)
-                }
-
-                override fun onCapabilitiesChanged(
-                    network: Network,
-                    networkCapabilities: NetworkCapabilities
-                ) {
-                    isConnected = checkNetworkConnected(connectivityManager)
-                }
-
-                override fun onUnavailable() {
-                    isConnected = false
-                }
-            }
-            val registered = runCatching {
-                connectivityManager.registerDefaultNetworkCallback(callback)
-                true
-            }.getOrDefault(false)
-
-            onDispose {
-                if (registered) {
-                    runCatching { connectivityManager.unregisterNetworkCallback(callback) }
-                }
-            }
-        }
-    }
-
-    return isConnected
-}
-
-private fun checkNetworkConnected(connectivityManager: ConnectivityManager?): Boolean {
-    if (connectivityManager == null) return false
-    return runCatching {
-        val activeNetwork = connectivityManager.activeNetwork ?: return@runCatching false
-        val capabilities = connectivityManager.getNetworkCapabilities(activeNetwork)
-            ?: return@runCatching false
-        capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-    }.getOrDefault(true)
-}
 
 @Preview(
     name = "Home English",

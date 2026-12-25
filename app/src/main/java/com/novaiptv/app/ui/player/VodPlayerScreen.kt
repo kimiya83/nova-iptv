@@ -69,9 +69,6 @@ import kotlinx.coroutines.launch
 import org.videolan.libvlc.MediaPlayer
 import org.videolan.libvlc.util.VLCVideoLayout
 
-private const val CONTROLS_HIDE_MS = 4000L
-private const val SAVE_EVERY_MS = 10_000L
-private val AUTO_RETRY_MS = longArrayOf(3000L, 6000L, 12000L)
 
 /**
  * پلیر فیلم و سریال. همیشه چپ‌به‌راست (حتی در فارسی).
@@ -354,7 +351,7 @@ fun VodPlayerScreen(
                 if (pos > 0L || !buffering) positionMs = pos
                 if (dur > 0L) durationMs = dur
                 sinceSave += 500
-                if (sinceSave >= SAVE_EVERY_MS) {
+                if (sinceSave >= VOD_SAVE_EVERY_MS) {
                     sinceSave = 0L
                     saveProgress()
                 }
@@ -371,19 +368,19 @@ fun VodPlayerScreen(
     LaunchedEffect(controlsTick, paused, index) {
         controlsVisible = true
         if (!paused) {
-            delay(CONTROLS_HIDE_MS)
+            delay(VOD_CONTROLS_HIDE_MS)
             controlsVisible = false
         }
     }
 
     // تلاش خودکار بعد از خطا
     LaunchedEffect(error) {
-        if (error != null && autoAttempt < AUTO_RETRY_MS.size) {
+        if (error != null && autoAttempt < VOD_AUTO_RETRY_MS.size) {
             val e = error
             val permanent = e is PlayError.Http && e.code in 400..499 &&
                 e.code != 408 && e.code != 429
             if (!permanent) {
-                delay(AUTO_RETRY_MS[autoAttempt])
+                delay(VOD_AUTO_RETRY_MS[autoAttempt])
                 autoAttempt += 1
                 retryNow()
             }
@@ -593,63 +590,5 @@ fun VodPlayerScreen(
 
             BrightnessIndicator(brightness)
         }
-    }
-}
-
-@Composable
-private fun SeekBar(position: Long, duration: Long) {
-    val fraction = if (duration > 0L) {
-        (position.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
-    } else {
-        0f
-    }
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(14.dp),
-        contentAlignment = Alignment.CenterStart
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(6.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.25f))
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxWidth(fraction)
-                .height(6.dp)
-                .clip(CircleShape)
-                .background(nova(0xFF4DDDE6))
-        )
-    }
-}
-
-@Composable
-private fun VodExoSurface(aspect: Float) {
-    val context = LocalContext.current
-    val surface = remember { SurfaceView(context).apply { keepScreenOn = true } }
-    DisposableEffect(surface) {
-        ExoEngine.setSurface(context, surface)
-        onDispose { ExoEngine.clearSurface(surface) }
-    }
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        AndroidView(
-            factory = { surface },
-            modifier = Modifier.aspectRatio(if (aspect > 0f) aspect else 16f / 9f)
-        )
-    }
-}
-
-private fun formatClock(ms: Long): String {
-    val total = (ms.coerceAtLeast(0L) / 1000L)
-    val h = total / 3600
-    val m = (total % 3600) / 60
-    val s = total % 60
-    return if (h > 0) {
-        String.format(java.util.Locale.US, "%d:%02d:%02d", h, m, s)
-    } else {
-        String.format(java.util.Locale.US, "%02d:%02d", m, s)
     }
 }

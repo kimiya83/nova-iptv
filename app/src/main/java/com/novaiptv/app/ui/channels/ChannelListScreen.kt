@@ -48,7 +48,6 @@ import androidx.core.os.ConfigurationCompat
 import com.novaiptv.app.R
 import com.novaiptv.app.data.Channel
 import com.novaiptv.app.data.ChannelEditsStore
-import com.novaiptv.app.data.ChannelMerger
 import com.novaiptv.app.data.ChannelRepository
 import com.novaiptv.app.data.epg.ChannelEpgPrefs
 import com.novaiptv.app.data.epg.EpgRepository
@@ -63,17 +62,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-internal const val GROUP_ALL = ""
-
-/** آخرین جای کاربر در لیست؛ بعد از برگشت از پلیر، همان دسته و کانال دوباره باز می‌شود. */
-private object ListMemory {
-    var group: String = GROUP_ALL
-    var index: Int = 0
-    var inChannels: Boolean = false
-}
-
-internal const val GROUP_FAVORITES = "__nova_favorites__"
 
 @Composable
 fun ChannelListScreen(
@@ -259,66 +247,28 @@ fun ChannelListScreen(
         val keepCurrent = !shouldRefresh &&
             uiState is ChannelListUiState.Loaded &&
             loadedSourceKey == activePlaylistSourceKey
-        if (!keepCurrent) uiState = ChannelListUiState.Loading
 
-        when (val result = channelsRepo.fetchChannels(targetPlaylist, forceRefresh = shouldRefresh)) {
-            is ChannelRepository.Result.Success -> {
-                val groups = result.channels
-                    .asSequence()
-                    .map { it.group }
-                    .filter { it.isNotBlank() }
-                    .distinct()
-                    .toList()
-                if (selectedGroup != GROUP_ALL &&
-                    selectedGroup != GROUP_FAVORITES &&
-                    selectedGroup !in groups
-                ) {
-                    selectedGroup = GROUP_ALL
-                }
-                // Merging runs several regexes per channel; keep it off the UI thread.
-                val shownChannels = withContext(Dispatchers.Default) {
-                    if (multiMode != MultiQualityMode.OFF) ChannelMerger.mergeCached(result.channels) else result.channels
-                }
-                uiState = ChannelListUiState.Loaded(
-                    playlist = targetPlaylist,
-                    channels = shownChannels,
-                    groups = groups
-                )
-                loadedSourceKey = activePlaylistSourceKey
-                contentVersion++
-                coroutineScope.launch {
-                    epgRepo.load(targetPlaylist, result.channels, force = shouldRefresh)
-                }
-            }
-            is ChannelRepository.Result.Error -> {
-                uiState = ChannelListUiState.Error(
-                    playlist = targetPlaylist,
-                    type = result.type,
-                    httpCode = result.httpCode
-                )
-            }
-        }
+        loadChannelsForPlaylist(
+            channelsRepo = channelsRepo,
+            epgRepo = epgRepo,
+            targetPlaylist = targetPlaylist,
+            forceRefresh = shouldRefresh,
+            multiMode = multiMode,
+            selectedGroup = selectedGroup,
+            onSelectGroup = { selectedGroup = it },
+            onState = { uiState = it },
+            onLoadedSourceKey = { loadedSourceKey = it },
+            onContentVersion = { contentVersion++ },
+            activePlaylistSourceKey = activePlaylistSourceKey,
+            keepCurrent = keepCurrent,
+            scope = coroutineScope
+        )
     }
 
     val filteredChannels: List<Channel> = remember(uiState, contentVersion, selectedGroup, activeFavoriteUrls) {
         val loaded = uiState as? ChannelListUiState.Loaded
-        when {
-            loaded == null -> emptyList()
-            selectedGroup == GROUP_ALL -> loaded.channels
-            selectedGroup == GROUP_FAVORITES -> {
-                // ترتیب علاقه‌مندی‌ها جدا از ترتیب دسته‌ها ذخیره می‌شود
-                val order = ChannelEditsStore.of(context)
-                    .editsFor(loaded.playlist.id)
-                    .channelOrder[GROUP_FAVORITES]
-                    .orEmpty()
-                val rank = HashMap<String, Int>()
-                order.forEachIndexed { index, url -> rank[url] = index }
-                loaded.channels
-                    .filter { it.isIn(activeFavoriteUrls) }
-                    .sortedBy { rank[it.url] ?: Int.MAX_VALUE }
-            }
-            else -> loaded.channels.filter { it.group == selectedGroup }
-        }
+            ?: return@remember emptyList()
+        filterChannelsForGroup(context, loaded, selectedGroup, activeFavoriteUrls)
     }
 
     val menuChannel = channelMenu
@@ -421,16 +371,8 @@ fun ChannelListScreen(
     val favLabel = if (isPersian) "منتخب‌ها" else "Favorites"
     val categoryEntries = remember(uiState, activeFavoriteUrls, allLabel, favLabel) {
         val loaded = uiState as? ChannelListUiState.Loaded
-        if (loaded == null) {
-            emptyList()
-        } else {
-            val counts = loaded.channels.groupingBy { it.group }.eachCount()
-            buildList {
-                add(CategoryEntry(GROUP_ALL, allLabel, loaded.channels.size))
-                add(CategoryEntry(GROUP_FAVORITES, favLabel, loaded.channels.count { it.isIn(activeFavoriteUrls) }))
-                loaded.groups.forEach { add(CategoryEntry(it, it, counts[it] ?: 0)) }
-            }
-        }
+            ?: return@remember emptyList()
+        buildCategoryEntries(loaded, activeFavoriteUrls, allLabel, favLabel)
     }
 
     // از لیست کانال‌ها (با چپ، راست یا Back) سریع برمی‌گردد به لیست دسته‌ها و فوکوس روی دستهٔ فعلی می‌نشیند

@@ -35,6 +35,9 @@ import com.novaiptv.app.player.QualityPrefs
 import com.novaiptv.app.ui.components.ChoiceOption
 import java.util.Locale
 
+/** Backoff delays for automatic playback retry after failure. */
+internal val AUTO_RETRY_DELAYS_MS = longArrayOf(2000L, 4000L, 8000L, 15000L, 30000L)
+
 internal fun buildTrackOptions(
     context: Context,
     backend: PlayerBackend,

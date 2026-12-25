@@ -71,8 +71,6 @@ data class PlayerChannel(
     val group: String = ""
 )
 
-private val AUTO_RETRY_DELAYS_MS = longArrayOf(2000L, 4000L, 8000L, 15000L, 30000L)
-
 @Composable
 fun PlayerScreen(
     title: String,
@@ -449,61 +447,19 @@ fun PlayerScreen(
             .fillMaxSize()
             .background(Color.Black)
             .onKeyEvent { e ->
-                if (e.type != KeyEventType.KeyDown) {
-                    false
-                } else if (!showInfo && sideKeyBack && e.key == backSideKey) {
-                    backDispatcher?.onBackPressed()
-                    true
-                } else if (!showInfo && sideKeyBack && (e.key == Key.DirectionLeft || e.key == Key.DirectionRight)) {
-                    changeSource(+1)
-                    true
-                } else if (!showInfo) {
-                    when (e.key) {
-                        Key.DirectionUp, Key.ChannelUp -> {
-                            changeChannel(zapStep)
-                            true
-                        }
-                        Key.DirectionDown, Key.ChannelDown -> {
-                            changeChannel(-zapStep)
-                            true
-                        }
-                        Key.MediaNext -> {
-                            changeChannel(+1)
-                            true
-                        }
-                        Key.MediaPrevious -> {
-                            changeChannel(-1)
-                            true
-                        }
-                        Key.DirectionRight -> {
-                            changeSource(+1)
-                            true
-                        }
-                        Key.DirectionLeft -> {
-                            val all = PlayerBackend.values()
-                            selectBackend(all[(preferredBackend.ordinal + 1) % all.size])
-                            true
-                        }
-                        // Google TV remotes and the phone remote have no channel keys on some models.
-                        Key.DirectionCenter, Key.Enter, Key.Menu, Key.Info, Key.MediaPlayPause -> {
-                            pokeHud()
-                            true
-                        }
-                        else -> false
-                    }
-                } else {
-                    when (e.key) {
-                        Key.ChannelUp, Key.DirectionUp -> {
-                            changeChannel(+1)
-                            true
-                        }
-                        Key.ChannelDown, Key.DirectionDown -> {
-                            changeChannel(-1)
-                            true
-                        }
-                        else -> false
-                    }
-                }
+                handlePlayerKeyEvent(
+                    e = e,
+                    showInfo = showInfo,
+                    sideKeyBack = sideKeyBack,
+                    backSideKey = backSideKey,
+                    backDispatcher = backDispatcher,
+                    zapStep = zapStep,
+                    preferredBackendOrdinal = preferredBackend.ordinal,
+                    onChangeChannel = ::changeChannel,
+                    onChangeSource = ::changeSource,
+                    onSelectBackend = ::selectBackend,
+                    onPokeHud = ::pokeHud
+                )
             }
             .brightnessDrag(brightness)
             .focusRequester(mainFocus)
