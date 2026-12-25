@@ -20,13 +20,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -34,25 +31,14 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.novaiptv.app.data.ChannelRepository
-import com.novaiptv.app.data.epg.EpgRepository
-import com.novaiptv.app.data.playlist.PlaylistRepository
-import com.novaiptv.app.data.user.UserDataRepository
-import com.novaiptv.app.data.xtream.VodPlayItem
-import com.novaiptv.app.data.xtream.VodProgressStore
-import com.novaiptv.app.data.xtream.VodRepository
-import com.novaiptv.app.localization.LanguageManager
 import com.novaiptv.app.navigation.AppNavGraph
-import com.novaiptv.app.navigation.QueueItem
+import com.novaiptv.app.navigation.AppSession
 import com.novaiptv.app.navigation.Screen
-import com.novaiptv.app.player.PlayerPrefs
 import com.novaiptv.app.player.VlcEngine
 import com.novaiptv.app.ui.components.ChoiceOption
 import com.novaiptv.app.ui.components.NovaChoiceDialog
 import com.novaiptv.app.ui.theme.NovaIptvTheme
 import com.novaiptv.app.ui.theme.nova
-import com.novaiptv.app.ui.vod.VodNavState
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 class MainActivity : AppCompatActivity() {
@@ -79,67 +65,28 @@ class MainActivity : AppCompatActivity() {
         enableEdgeToEdge()
         val crashPrefs = applicationContext.getSharedPreferences("crash_report", MODE_PRIVATE)
         setContent {
-            val languageManager = remember { LanguageManager(applicationContext) }
-            val currentLanguage = remember { languageManager.getCurrentLanguage() }
-            val isRtl = remember(currentLanguage) { languageManager.isRtl(currentLanguage) }
-            val playlistRepository = remember { PlaylistRepository(applicationContext) }
-            val userDataRepository = remember { UserDataRepository(applicationContext) }
-            val channelRepository = remember { ChannelRepository(applicationContext) }
-            val vodRepository = remember { VodRepository(applicationContext) }
-            val epgRepository = remember { EpgRepository(applicationContext) }
-            val vodProgressStore = remember { VodProgressStore(applicationContext) }
-            val vodNavState = remember { VodNavState() }
+            val session = remember { AppSession(applicationContext) }
             val coroutineScope = rememberCoroutineScope()
-
-            LaunchedEffect(playlistRepository, userDataRepository) {
-                playlistRepository.load()
-                userDataRepository.load()
-            }
-
-            val playlistsState = playlistRepository.playlists.collectAsState()
-            val historyState = userDataRepository.history.collectAsState()
-            val favoritesState = userDataRepository.favorites.collectAsState()
-            val activePlaylistIdState = playlistRepository.activeId.collectAsState()
-
-            val currentScreenState = rememberSaveable { mutableStateOf(Screen.HOME) }
-            var currentScreen by currentScreenState
-            val addPlaylistReturnScreenState = rememberSaveable { mutableStateOf(Screen.HOME) }
-            var addPlaylistReturnScreen by addPlaylistReturnScreenState
-            val playerReturnScreenState = rememberSaveable { mutableStateOf(Screen.CHANNELS) }
-            var playerReturnScreen by playerReturnScreenState
-            val editingPlaylistIdState = rememberSaveable { mutableStateOf<String?>(null) }
-            var editingPlaylistId by editingPlaylistIdState
-            val selectedChannelTitleState = rememberSaveable { mutableStateOf("") }
-            var selectedChannelTitle by selectedChannelTitleState
-            val selectedChannelUrlState = rememberSaveable { mutableStateOf("") }
-            var selectedChannelUrl by selectedChannelUrlState
-            val playerBackendState = remember { mutableStateOf(PlayerPrefs.getBackend(applicationContext)) }
-            val continueJobState = remember { mutableStateOf<Job?>(null) }
-            var continueJob by continueJobState
             var crashText by remember { mutableStateOf(crashPrefs.getString("last", null)) }
 
-            val playerQueueState = remember { mutableStateOf<List<QueueItem>>(emptyList()) }
-            var playerQueue by playerQueueState
-            val playerStartIndexState = remember { mutableIntStateOf(0) }
-            var playerStartIndex by playerStartIndexState
+            LaunchedEffect(session) {
+                session.playlistRepository.load()
+                session.userDataRepository.load()
+            }
 
-            val vodItemsState = remember { mutableStateOf<List<VodPlayItem>>(emptyList()) }
-            val vodStartIndexState = remember { mutableIntStateOf(0) }
+            var currentScreen by session.currentScreen
+            var continueJob by session.continueJob
 
-            val playQueue: (Screen, List<QueueItem>, Int) -> Unit = { fromScreen, queue, index ->
-                val item = queue.getOrNull(index)
-                if (item != null) {
-                    playerReturnScreen = fromScreen
-                    playerQueue = queue
-                    playerStartIndex = index
-                    selectedChannelTitle = item.channel.name
-                    selectedChannelUrl = item.channel.url
-                    currentScreen = Screen.PLAYER
-                    coroutineScope.launch {
-                        userDataRepository.addToHistory(item.playlistId, item.channel)
+            // Play live queue and record history
+            val playQueue: (Screen, List<com.novaiptv.app.navigation.QueueItem>, Int) -> Unit =
+                { fromScreen, queue, index ->
+                    val item = session.playQueue(fromScreen, queue, index)
+                    if (item != null) {
+                        coroutineScope.launch {
+                            session.userDataRepository.addToHistory(item.playlistId, item.channel)
+                        }
                     }
                 }
-            }
 
             continueJob?.let { job ->
                 val cancel = {
@@ -156,28 +103,14 @@ class MainActivity : AppCompatActivity() {
             BackHandler(enabled = currentScreen == Screen.HOME) { requestExit() }
 
             BackHandler(enabled = currentScreen != Screen.HOME) {
-                currentScreen = when (currentScreen) {
-                    Screen.PLAYER -> playerReturnScreen
-                    Screen.VOD_PLAYER -> Screen.VOD
-                    Screen.ADD_PLAYLIST -> addPlaylistReturnScreen
-                    Screen.EDIT_PLAYLIST -> {
-                        editingPlaylistId = null
-                        Screen.PLAYLISTS
-                    }
-                    Screen.PLAYLISTS,
-                    Screen.CHANNELS,
-                    Screen.SEARCH,
-                    Screen.HISTORY,
-                    Screen.VOD,
-                    Screen.GUIDE,
-                    Screen.SPORTS,
-                    Screen.SETTINGS,
-                    Screen.HOME -> Screen.HOME
+                if (currentScreen == Screen.EDIT_PLAYLIST) {
+                    session.editingPlaylistId.value = null
                 }
+                currentScreen = session.goBackFrom(currentScreen)
             }
 
             CompositionLocalProvider(
-                LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+                LocalLayoutDirection provides if (session.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
             ) {
                 NovaIptvTheme {
                     val crash = crashText
@@ -191,33 +124,9 @@ class MainActivity : AppCompatActivity() {
                         )
                     } else {
                         AppNavGraph(
-                            playlistRepository = playlistRepository,
-                            userDataRepository = userDataRepository,
-                            channelRepository = channelRepository,
-                            vodRepository = vodRepository,
-                            epgRepository = epgRepository,
-                            vodProgressStore = vodProgressStore,
-                            vodNavState = vodNavState,
-                            languageManager = languageManager,
-                            currentLanguage = currentLanguage,
+                            session = session,
                             coroutineScope = coroutineScope,
-                            playQueue = playQueue,
-                            playlistsState = playlistsState,
-                            historyState = historyState,
-                            favoritesState = favoritesState,
-                            activePlaylistIdState = activePlaylistIdState,
-                            currentScreenState = currentScreenState,
-                            addPlaylistReturnScreenState = addPlaylistReturnScreenState,
-                            playerReturnScreenState = playerReturnScreenState,
-                            editingPlaylistIdState = editingPlaylistIdState,
-                            selectedChannelTitleState = selectedChannelTitleState,
-                            selectedChannelUrlState = selectedChannelUrlState,
-                            playerBackendState = playerBackendState,
-                            continueJobState = continueJobState,
-                            playerQueueState = playerQueueState,
-                            playerStartIndexState = playerStartIndexState,
-                            vodItemsState = vodItemsState,
-                            vodStartIndexState = vodStartIndexState
+                            playQueue = playQueue
                         )
                     }
                 }

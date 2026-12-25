@@ -1,10 +1,5 @@
 package com.novaiptv.app
 
-import com.novaiptv.app.data.NovaUserAgent
-import com.novaiptv.app.data.NovaHttpClient
-import coil.decode.SvgDecoder
-import coil.ImageLoaderFactory
-import coil.ImageLoader
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
@@ -20,24 +15,7 @@ import com.novaiptv.app.ui.theme.NovaPalette
 import java.io.PrintWriter
 import java.io.StringWriter
 
-class NovaIptvApplication : Application(), ImageLoaderFactory {
-
-    /** لوگوها با همان User-Agent پلی‌لیست دریافت می‌شوند و روی دیسک می‌مانند. */
-    override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)
-        .okHttpClient {
-            NovaHttpClient.shared.newBuilder()
-                .addInterceptor { chain ->
-                    chain.proceed(
-                        chain.request().newBuilder()
-                            .header("User-Agent", NovaUserAgent.value)
-                            .build()
-                    )
-                }
-                .build()
-        }
-        .components { add(SvgDecoder.Factory()) }
-        .respectCacheHeaders(false)
-        .build()
+class NovaIptvApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
