@@ -22,7 +22,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.Icon
@@ -57,6 +56,7 @@ import androidx.compose.ui.window.Dialog
 import com.novaiptv.app.R
 import com.novaiptv.app.localization.LanguageManager
 import com.novaiptv.app.player.PlayerBackend
+import com.novaiptv.app.ui.components.LanguagePillButton
 import com.novaiptv.app.ui.components.NovaPillButton
 import com.novaiptv.app.ui.theme.NovaBackground
 import com.novaiptv.app.ui.theme.NovaBackgroundElevated
@@ -306,7 +306,7 @@ private fun LanguageSelectionDialog(
 
                 Spacer(modifier = Modifier.height(4.dp))
 
-                LanguageOptionRow(
+                LanguagePillButton(
                     title = stringResource(R.string.language_name_persian),
                     isSelected = currentLanguage == LanguageManager.LANGUAGE_PERSIAN,
                     onClick = { onSelectLanguage(LanguageManager.LANGUAGE_PERSIAN) },
@@ -315,7 +315,7 @@ private fun LanguageSelectionDialog(
                         .focusRequester(persianFocus)
                 )
 
-                LanguageOptionRow(
+                LanguagePillButton(
                     title = stringResource(R.string.language_name_english),
                     isSelected = currentLanguage == LanguageManager.LANGUAGE_ENGLISH,
                     onClick = { onSelectLanguage(LanguageManager.LANGUAGE_ENGLISH) },
@@ -372,7 +372,7 @@ private fun EngineSelectionDialog(
                 Spacer(modifier = Modifier.height(4.dp))
 
                 options.forEachIndexed { index, option ->
-                    LanguageOptionRow(
+                    LanguagePillButton(
                         title = option.label,
                         isSelected = option == currentBackend,
                         onClick = { onSelect(option) },
@@ -382,78 +382,6 @@ private fun EngineSelectionDialog(
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun LanguageOptionRow(
-    title: String,
-    isSelected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    var isFocused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(14.dp)
-    val scale by animateFloatAsState(
-        targetValue = if (isFocused) 1.02f else 1f,
-        label = "language_option_scale"
-    )
-    val borderColor by animateColorAsState(
-        targetValue = when {
-            isFocused -> MaterialTheme.colorScheme.primary
-            isSelected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
-            else -> NovaTextSecondary.copy(alpha = 0.25f)
-        },
-        label = "language_option_border"
-    )
-    val containerColor by animateColorAsState(
-        targetValue = when {
-            isFocused -> MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
-            isSelected -> NovaBackground.copy(alpha = 0.75f)
-            else -> NovaBackground.copy(alpha = 0.45f)
-        },
-        label = "language_option_container"
-    )
-
-    Row(
-        modifier = modifier
-            .scale(scale)
-            .shadow(
-                elevation = if (isFocused) 14.dp else 0.dp,
-                shape = shape,
-                ambientColor = MaterialTheme.colorScheme.primary,
-                spotColor = MaterialTheme.colorScheme.primary
-            )
-            .clip(shape)
-            .background(color = containerColor, shape = shape)
-            .border(
-                width = if (isFocused) 2.dp else 1.dp,
-                color = borderColor,
-                shape = shape
-            )
-            .onFocusChanged { isFocused = it.isFocused }
-            .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium.copy(
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-            ),
-            color = NovaTextPrimary,
-            textAlign = TextAlign.Start,
-            modifier = Modifier.weight(1f)
-        )
-        if (isSelected) {
-            Spacer(modifier = Modifier.width(12.dp))
-            Icon(
-                imageVector = Icons.Outlined.Check,
-                contentDescription = stringResource(R.string.language_selected),
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(22.dp)
-            )
         }
     }
 }
