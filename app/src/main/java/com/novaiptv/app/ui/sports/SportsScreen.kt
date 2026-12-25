@@ -1,6 +1,7 @@
 package com.novaiptv.app.ui.sports
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,6 +43,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -60,6 +62,9 @@ import com.novaiptv.app.ui.components.NovaChoiceDialog
 import com.novaiptv.app.player.QualityPrefs
 import com.novaiptv.app.data.ChannelRepository
 import com.novaiptv.app.data.SportsFilter
+import com.novaiptv.app.data.SportsProvidersPrefs
+import com.novaiptv.app.data.sports.SportsDataRepository
+import com.novaiptv.app.data.sports.SportsMatch
 import com.novaiptv.app.data.epg.ChannelEpgPrefs
 import com.novaiptv.app.data.epg.EpgData
 import com.novaiptv.app.data.epg.EpgFormat
@@ -85,6 +90,7 @@ import kotlinx.coroutines.withContext
 private const val TAB_CHANNELS = 0
 private const val TAB_SCHEDULE = 1
 private const val TAB_MATCHES = 2
+private const val TAB_ONLINE = 3
 
 private class SportItem(
     val index: Int,
@@ -112,6 +118,10 @@ fun SportsScreen(
     var sportsChannels by remember { mutableStateOf<List<Channel>?>(null) }
     var channelError by remember { mutableStateOf<String?>(null) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val sportsDataRepository = remember(context) { SportsDataRepository(context) }
+    var onlineMatches by remember { mutableStateOf<List<SportsMatch>>(emptyList()) }
+    var onlineLoading by remember { mutableStateOf(false) }
+    var onlineError by remember { mutableStateOf<String?>(null) }
     val backFocus = remember { FocusRequester() }
 
     LaunchedEffect(playlist.id, reload) {
@@ -137,6 +147,23 @@ fun SportsScreen(
         while (true) {
             delay(30_000)
             now = System.currentTimeMillis()
+        }
+    }
+
+    LaunchedEffect(tab, reload) {
+        if (tab == TAB_ONLINE) {
+            onlineLoading = true
+            onlineError = null
+            val enabledSports = SportsProvidersPrefs.selectedSports(context)
+            val collected = ArrayList<SportsMatch>()
+            var firstError: String? = null
+            for (sport in enabledSports) {
+                val result = sportsDataRepository.matches(sport, forceRefresh = reload > 0)
+                result.onSuccess { collected.addAll(it) }.onFailure { if (firstError == null) firstError = it.message }
+            }
+            onlineMatches = collected
+            onlineError = if (collected.isEmpty()) firstError else null
+            onlineLoading = false
         }
     }
 
@@ -215,6 +242,12 @@ fun SportsScreen(
                 selected = tab == TAB_MATCHES,
                 onClick = { tab = TAB_MATCHES }
             )
+
+            TabChip(
+                text = stringResource(R.string.sports_tab_online),
+                selected = tab == TAB_ONLINE,
+                onClick = { tab = TAB_ONLINE }
+            )
         }
 
         Spacer(Modifier.height(10.dp))
@@ -222,6 +255,7 @@ fun SportsScreen(
         val err = channelError
         val list = sportsChannels
         when {
+            tab == TAB_ONLINE -> NetworkMatchesTab(onlineMatches, onlineLoading, onlineError)
             err != null -> Message(err, isError = true)
             list == null -> Loading()
             tab == TAB_CHANNELS -> ChannelsTab(list, onChannelClick)
@@ -232,6 +266,51 @@ fun SportsScreen(
                 now = now,
                 onChannelClick = onChannelClick
             )
+        }
+    }
+}
+
+@Composable
+private fun NetworkMatchesTab(matches: List<SportsMatch>, loading: Boolean, error: String?) {
+    val uriHandler = LocalUriHandler.current
+    when {
+        loading -> Loading()
+        error != null -> Message(error, isError = true)
+        matches.isEmpty() -> Message("فعلاً نتیجه‌ای از منابع فعال دریافت نشد.", isError = false)
+        else -> LazyColumn(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(vertical = 6.dp, horizontal = 4.dp),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            itemsIndexed(matches, key = { index, match -> "${match.providerId}:${match.providerMatchId}:$index" }) { _, match ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(NovaBackgroundElevated).padding(horizontal = 16.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(match.competition.ifBlank { match.sport.uppercase() }, color = NovaTextSecondary, fontSize = 11.sp)
+                        Text(match.homeTeam, color = NovaTextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        Text(match.awayTeam, color = NovaTextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    }
+                    Text(
+                        if (match.homeScore != null || match.awayScore != null) "${match.homeScore ?: "–"} : ${match.awayScore ?: "–"}" else match.status,
+                        color = if (match.status.equals("live", true)) NovaCyanBright else NovaTextPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp
+                    )
+                }
+            }
+            if (matches.any { it.providerId == "sportscore" }) {
+                item {
+                    Text(
+                        "Powered by SportScore",
+                        color = NovaTextSecondary,
+                        fontSize = 11.sp,
+                        modifier = Modifier.fillMaxWidth().clickable { runCatching { uriHandler.openUri("https://sportscore.com") } }.padding(10.dp)
+                    )
+                }
+            }
         }
     }
 }
