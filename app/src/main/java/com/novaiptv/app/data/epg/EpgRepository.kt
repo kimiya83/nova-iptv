@@ -61,15 +61,45 @@ class EpgRepository(context: Context) {
         val state = MutableStateFlow<EpgState>(EpgState.Idle)
         @Volatile var current: EpgData? = null
         @Volatile var lastKey: String = ""
+        @Volatile var lastListError: String? = null
+    }
+
+    /** آخرین خطای دریافت فهرست کانال‌های EPG برای نمایش به کاربر. */
+    val lastListError: String? get() = Shared.lastListError
+
+    sealed interface EpgChannelsResult {
+        data class Success(val channels: List<Pair<String, String>>) : EpgChannelsResult
+        data class Failed(val message: String) : EpgChannelsResult
+    }
+
+    /** کلید یکتای منبع EPG بر اساس پلی‌لیست، هش واقعی کانال‌ها و تطبیق‌های دستی. */
+    private fun buildSourceKey(playlist: Playlist, channels: List<Channel>): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        for (ch in channels) {
+            digest.update(ch.tvgId.trim().lowercase().toByteArray(Charsets.UTF_8))
+            digest.update(0.toByte())
+            digest.update(ch.name.toByteArray(Charsets.UTF_8))
+            digest.update(0.toByte())
+            digest.update(ch.url.toByteArray(Charsets.UTF_8))
+            digest.update(1.toByte())
+        }
+        val channelsHash = digest.digest().joinToString("") { "%02x".format(it) }.take(16)
+        val matchesHash = ChannelEpgPrefs.allMatches()
+            .map { it.trim().lowercase() }
+            .filter { it.isNotEmpty() }
+            .sorted()
+            .hashCode()
+        return "${playlist.id}|${playlist.epgUrl}|${playlist.resolvedUrl().hashCode()}|$channelsHash|$matchesHash"
     }
 
     /**
-     * اگر هنوز لود نشده یا منقضی شده، بارگذاری می‌کند؛ اگر Ready/Loading باشد کاری نمی‌کند.
+     * اگر هنوز لود نشده، پلی‌لیست/کلید عوض شده یا منقضی شده، بارگذاری می‌کند.
      */
     suspend fun ensureLoaded(playlist: Playlist, channels: List<Channel>) {
+        val sourceKey = buildSourceKey(playlist, channels)
         val s = Shared.state.value
         if (s is EpgState.Loading) return
-        if (s is EpgState.Ready) {
+        if (s is EpgState.Ready && Shared.lastKey == sourceKey) {
             val data = s.data
             if (System.currentTimeMillis() - data.loadedAt < TTL_MS) return
         }
@@ -82,42 +112,64 @@ class EpgRepository(context: Context) {
         }
     }
 
-    /** همهٔ کانال‌های فایل EPG (شناسه و نام) برای تطبیق دستی. */
-    suspend fun listChannels(playlist: Playlist): List<Pair<String, String>> = withContext(Dispatchers.IO) {
+    /** همهٔ کانال‌های فایل EPG (شناسه و نام) برای تطبیق دستی؛ دلیل خطا در lastListError ذخیره می‌شود. */
+    suspend fun listChannels(playlist: Playlist): List<Pair<String, String>> =
+        when (val result = listChannelsWithError(playlist)) {
+            is EpgChannelsResult.Success -> result.channels
+            is EpgChannelsResult.Failed -> emptyList()
+        }
+
+    /** همهٔ کانال‌های فایل EPG همراه با پیام خطای دقیق در صورت شکست. */
+    suspend fun listChannelsWithError(playlist: Playlist): EpgChannelsResult = withContext(Dispatchers.IO) {
         val custom = playlist.epgUrl.trim()
         val urls = (if (custom.startsWith("http", ignoreCase = true)) listOf(custom) else emptyList()) +
             autoSources(playlist)
+        var firstError: String? = null
         for (url in urls) {
             try {
                 val request = Request.Builder().url(url).header("User-Agent", NovaUserAgent.value).build()
                 val found = client.newCall(request).execute().use { response ->
-                    val body = response.body
-                    if (response.code != 200 || body == null) {
-                        emptyList()
-                    } else {
-                        XmltvParser.listChannels(
-                            maybeGunzip(BufferedInputStream(body.byteStream(), 64 * 1024))
-                        )
-                    }
+                    if (response.code != 200) throw HttpStatusException(response.code)
+                    val body = response.body ?: throw IOException("empty body")
+                    val stream = prepareXmlStream(response.header("Content-Type"), BufferedInputStream(body.byteStream(), 64 * 1024))
+                    XmltvParser.listChannels(stream)
                 }
-                if (found.isNotEmpty()) return@withContext found
+                if (found.isNotEmpty()) {
+                    Shared.lastListError = null
+                    return@withContext EpgChannelsResult.Success(found)
+                } else if (firstError == null) {
+                    firstError = appContext.getString(R.string.epg_no_data)
+                }
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
-                // منبع بعدی
+            } catch (e: SocketTimeoutException) {
+                if (firstError == null) firstError = appContext.getString(R.string.error_timeout)
+            } catch (e: UnknownHostException) {
+                if (firstError == null) firstError = appContext.getString(R.string.error_no_internet_dns)
+            } catch (e: HttpStatusException) {
+                if (firstError == null) firstError = appContext.getString(R.string.error_http_code, e.code)
+            } catch (e: IOException) {
+                if (firstError == null) firstError = appContext.getString(R.string.error_no_internet_dns)
+            } catch (e: org.xmlpull.v1.XmlPullParserException) {
+                if (firstError == null) firstError = appContext.getString(R.string.epg_invalid_format)
+            } catch (e: OutOfMemoryError) {
+                if (firstError == null) firstError = appContext.getString(R.string.epg_invalid_format)
             }
         }
-        emptyList()
+        val error = firstError ?: appContext.getString(R.string.epg_no_data)
+        Shared.lastListError = error
+        EpgChannelsResult.Failed(error)
     }
 
     private suspend fun loadLocked(playlist: Playlist, channels: List<Channel>, force: Boolean) {
-        val sourceKey = "${playlist.id}|${playlist.epgUrl}|${playlist.resolvedUrl().hashCode()}|${channels.size}|${ChannelEpgPrefs.allMatches().sorted().hashCode()}"
+        val sourceKey = buildSourceKey(playlist, channels)
         val cacheFile = File(appContext.cacheDir, "epg_${playlist.id}.json")
 
         if (!force) {
             val cached = readCache(cacheFile, sourceKey)
             if (cached != null) {
                 Shared.current = cached
+                Shared.lastKey = sourceKey
                 Shared.state.value = EpgState.Ready(cached)
                 return
             }
@@ -134,7 +186,12 @@ class EpgRepository(context: Context) {
             .map { it.tvgId.trim().lowercase() }
             .filter { it.isNotEmpty() }
             .toHashSet()
-        wantedIds.addAll(ChannelEpgPrefs.allMatches())
+        // نرمال‌سازی شناسه‌های دستی تا با کلیدهای lowercase شده در XmltvParser تطبیق پیدا کنند
+        wantedIds.addAll(
+            ChannelEpgPrefs.allMatches()
+                .map { it.trim().lowercase() }
+                .filter { it.isNotEmpty() }
+        )
         val wantedNames = channels.asSequence()
             .flatMap { ch -> sequenceOf(ch.name) + ch.variants.asSequence().map { it.name } }
             .map { normalizeChannelName(it) }
@@ -159,17 +216,18 @@ class EpgRepository(context: Context) {
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: SocketTimeoutException) {
-                    lastError = appContext.getString(R.string.error_timeout)
+                    // خطای منبع اول را بی‌شرط با خطای منبع بعدی بازنویسی نکن
+                    if (lastError == null) lastError = appContext.getString(R.string.error_timeout)
                 } catch (e: UnknownHostException) {
-                    lastError = appContext.getString(R.string.error_no_internet_dns)
+                    if (lastError == null) lastError = appContext.getString(R.string.error_no_internet_dns)
                 } catch (e: HttpStatusException) {
-                    lastError = appContext.getString(R.string.error_http_code, e.code)
+                    if (lastError == null) lastError = appContext.getString(R.string.error_http_code, e.code)
                 } catch (e: IOException) {
-                    lastError = appContext.getString(R.string.error_no_internet_dns)
+                    if (lastError == null) lastError = appContext.getString(R.string.error_no_internet_dns)
                 } catch (e: org.xmlpull.v1.XmlPullParserException) {
-                    lastError = appContext.getString(R.string.epg_invalid_format)
+                    if (lastError == null) lastError = appContext.getString(R.string.epg_invalid_format)
                 } catch (e: OutOfMemoryError) {
-                    lastError = appContext.getString(R.string.epg_invalid_format)
+                    if (lastError == null) lastError = appContext.getString(R.string.epg_invalid_format)
                 }
             }
         }
@@ -180,6 +238,9 @@ class EpgRepository(context: Context) {
 
         val parsed = result
         if (parsed == null) {
+            // پاک‌کردن دادهٔ قبلی تا ناهماهنگی بین state و nowNext ایجاد نشود
+            Shared.current = null
+            Shared.lastKey = ""
             Shared.state.value = EpgState.Failed(
                 lastError ?: appContext.getString(R.string.epg_no_data)
             )
@@ -201,9 +262,9 @@ class EpgRepository(context: Context) {
                 val base = playlist.serverUrl.trim().trimEnd('/')
                 val user = Uri.encode(playlist.username.trim())
                 val pass = Uri.encode(playlist.password)
+                // فقط xmltv.php خروجی XMLTV می‌دهد؛ get_simple_data_table خروجی JSON دارد و نیازمند stream_id است
                 listOf(
-                    "$base/xmltv.php?username=$user&password=$pass",
-                    "$base/player_api.php?username=$user&password=$pass&action=get_simple_data_table"
+                    "$base/xmltv.php?username=$user&password=$pass"
                 )
             }
             PlaylistType.M3U -> headerEpgUrls(playlist.m3uUrl.trim())
@@ -253,9 +314,34 @@ class EpgRepository(context: Context) {
         return client.newCall(request).execute().use { response ->
             if (response.code != 200) throw HttpStatusException(response.code)
             val body = response.body ?: throw IOException("empty body")
-            val stream = maybeGunzip(BufferedInputStream(body.byteStream(), 64 * 1024))
+            val stream = prepareXmlStream(response.header("Content-Type"), BufferedInputStream(body.byteStream(), 64 * 1024))
             XmltvParser.parse(stream, wantedIds, wantedNames, nowMs)
         }
+    }
+
+    /** بررسی Content-Type و بایت‌های ابتدایی تا پاسخ JSON/HTML اشتباهاً به XmltvParser داده نشود. */
+    private fun prepareXmlStream(contentType: String?, raw: BufferedInputStream): InputStream {
+        val ct = contentType?.lowercase().orEmpty()
+        if (ct.contains("json") || ct.contains("html") || ct.contains("javascript")) {
+            throw org.xmlpull.v1.XmlPullParserException("قالب پاسخ XML نیست: $contentType")
+        }
+        val unwrapped = maybeGunzip(raw)
+        val buffered = if (unwrapped is BufferedInputStream) unwrapped else BufferedInputStream(unwrapped, 64 * 1024)
+        buffered.mark(256)
+        var firstNonSpace = -1
+        for (i in 0 until 256) {
+            val b = buffered.read()
+            if (b == -1) break
+            if (b != ' '.code && b != '\t'.code && b != '\r'.code && b != '\n'.code && b != 0xEF && b != 0xBB && b != 0xBF) {
+                firstNonSpace = b
+                break
+            }
+        }
+        buffered.reset()
+        if (firstNonSpace == '{'.code || firstNonSpace == '['.code) {
+            throw org.xmlpull.v1.XmlPullParserException("پاسخ JSON به جای XMLTV دریافت شد")
+        }
+        return buffered
     }
 
     private fun maybeGunzip(input: BufferedInputStream): InputStream {
@@ -300,12 +386,16 @@ class EpgRepository(context: Context) {
             }
             Shared.lastKey = sourceKey
             EpgData(programs, names, loadedAt)
+        } catch (e: OutOfMemoryError) {
+            // کش بسیار بزرگ یا خراب است؛ نادیده گرفته می‌شود تا از شبکه دریافت شود
+            null
         } catch (e: Exception) {
             null
         }
     }
 
     private fun writeCache(file: File, sourceKey: String, data: EpgData) {
+        val temp = File(file.parentFile, file.name + ".tmp")
         try {
             val programs = JSONObject()
             for ((id, list) in data.programs) {
@@ -322,14 +412,17 @@ class EpgRepository(context: Context) {
                 .put("loadedAt", data.loadedAt)
                 .put("programs", programs)
                 .put("names", names)
-            val temp = File(file.parentFile, file.name + ".tmp")
             temp.writeText(root.toString(), Charsets.UTF_8)
             if (!temp.renameTo(file)) {
                 temp.copyTo(file, overwrite = true)
                 temp.delete()
             }
+        } catch (e: OutOfMemoryError) {
+            // هنگام کمبود حافظه، فایل موقت حذف می‌شود تا کش خراب نماند
+            temp.delete()
         } catch (e: Exception) {
             // کش اختیاری است
+            temp.delete()
         }
     }
 }

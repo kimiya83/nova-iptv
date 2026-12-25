@@ -20,11 +20,26 @@ object ChannelEpgPrefs {
         offsets = context.getSharedPreferences("epg_offset", Context.MODE_PRIVATE)
     }
 
+    // کش درون‌حافظه برای جلوگیری از محاسبهٔ مکرر SHA-256 در حلقه‌های کانال‌ها
+    private const val MAX_KEY_CACHE = 20_000
+    private val keyCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val hexChars = "0123456789abcdef".toCharArray()
+
     // آدرس کانال ممکن است رمز داشته باشد؛ فقط اثر انگشت آن ذخیره می‌شود
-    private fun key(url: String): String =
-        java.security.MessageDigest.getInstance("SHA-256")
-            .digest(url.toByteArray())
-            .joinToString("") { "%02x".format(it) }
+    private fun key(url: String): String {
+        keyCache[url]?.let { return it }
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(url.toByteArray())
+        val chars = CharArray(digest.size * 2)
+        for (i in digest.indices) {
+            val v = digest[i].toInt() and 0xFF
+            chars[i * 2] = hexChars[v ushr 4]
+            chars[i * 2 + 1] = hexChars[v and 0x0F]
+        }
+        val hashed = String(chars)
+        if (keyCache.size >= MAX_KEY_CACHE) keyCache.clear()
+        keyCache[url] = hashed
+        return hashed
+    }
 
     fun match(url: String): String? = matches?.let { it.getString(key(url), null) }
 

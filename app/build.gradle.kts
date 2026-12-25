@@ -9,41 +9,28 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.example.iptv"
+        applicationId = "com.novaiptv.app"
         minSdk = 26
         targetSdk = 35
         versionCode = 2 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
         versionName = "0.6.4"
     }
 
-    // One APK per CPU type, so each download is about half the size.
-    splits {
-        abi {
-            isEnable = true
-            reset()
-            include("armeabi-v7a", "arm64-v8a")
-            isUniversalApk = false
-        }
-    }
-
     signingConfigs {
-        getByName("debug") {
-            // Fixed key from GitHub Secrets, so a new APK installs over the old one.
-            val keystore = System.getenv("KEYSTORE_FILE")
-            if (!keystore.isNullOrBlank()) {
-                storeFile = file(keystore)
-                storePassword = System.getenv("KEYSTORE_PASSWORD")
-                keyAlias = "nova"
-                keyPassword = System.getenv("KEYSTORE_PASSWORD")
-            }
+        create("debugConfig") {
+            storeFile = file("${rootDir}/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
         }
     }
 
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("debugConfig")
+        }
         release {
             isMinifyEnabled = false
-            // Same key as before, so the release APK installs over the old one.
-            signingConfig = signingConfigs.getByName("debug")
         }
     }
 
