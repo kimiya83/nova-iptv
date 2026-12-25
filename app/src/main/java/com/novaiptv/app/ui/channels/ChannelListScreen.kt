@@ -18,20 +18,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.LiveTv
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,40 +39,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.os.ConfigurationCompat
 import com.novaiptv.app.R
 import com.novaiptv.app.data.Channel
-import com.novaiptv.app.data.ChannelMerger
 import com.novaiptv.app.data.ChannelEditsStore
-import com.novaiptv.app.data.ChannelErrorType
+import com.novaiptv.app.data.ChannelMerger
 import com.novaiptv.app.data.ChannelRepository
+import com.novaiptv.app.data.epg.ChannelEpgPrefs
 import com.novaiptv.app.data.epg.EpgRepository
 import com.novaiptv.app.data.epg.EpgState
 import com.novaiptv.app.data.epg.NowNext
-import com.novaiptv.app.data.playlist.Playlist
 import com.novaiptv.app.data.playlist.PlaylistRepository
 import com.novaiptv.app.data.user.UserDataRepository
 import com.novaiptv.app.localization.LocaleFormatter
 import com.novaiptv.app.player.MultiQualityMode
 import com.novaiptv.app.player.QualityPrefs
-import com.novaiptv.app.ui.components.ChoiceOption
-import com.novaiptv.app.ui.components.NovaChoiceDialog
-import com.novaiptv.app.ui.components.NovaQualityPickerDialog
-import com.novaiptv.app.ui.components.QualityChoice
-import com.novaiptv.app.ui.components.NovaPillButton
-import com.novaiptv.app.ui.components.engineOptions
-import com.novaiptv.app.data.epg.ChannelEpgPrefs
-import com.novaiptv.app.ui.components.parseBackend
-import com.novaiptv.app.ui.theme.NovaError
-import com.novaiptv.app.ui.theme.NovaTextPrimary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -98,22 +74,6 @@ private object ListMemory {
 }
 
 internal const val GROUP_FAVORITES = "__nova_favorites__"
-
-private sealed interface ChannelListUiState {
-    data object Loading : ChannelListUiState
-    data object NoPlaylist : ChannelListUiState
-    data class Error(
-        val playlist: Playlist,
-        val type: ChannelErrorType,
-        val httpCode: Int?
-    ) : ChannelListUiState
-
-    data class Loaded(
-        val playlist: Playlist,
-        val channels: List<Channel>,
-        val groups: List<String>
-    ) : ChannelListUiState
-}
 
 @Composable
 fun ChannelListScreen(
@@ -231,81 +191,32 @@ fun ChannelListScreen(
     val editPlaylistId = activePlaylist?.id
     val menuGroup = groupMenu
     if (menuGroup != null && editPlaylistId != null) {
-        val editsStore = ChannelEditsStore.of(context)
-        val visibleGroups = (uiState as? ChannelListUiState.Loaded)?.groups ?: emptyList()
-        val groupIndex = visibleGroups.indexOf(menuGroup)
-
-        fun swapGroups(delta: Int) {
-            val target = groupIndex + delta
-            if (groupIndex !in visibleGroups.indices || target !in visibleGroups.indices) return
-            val order = visibleGroups.toMutableList()
-            val tmp = order[groupIndex]
-            order[groupIndex] = order[target]
-            order[target] = tmp
-            editsStore.update(editPlaylistId) { current ->
-                current.copy(groupOrder = order + current.groupOrder.filter { it !in order })
-            }
-            (uiState as? ChannelListUiState.Loaded)?.let { uiState = it.copy(groups = order.toList()) }
-            reloadTrigger++
-        }
-
-        fun moveGroup(toStart: Boolean) {
-            val order = visibleGroups.toMutableList()
-            if (!order.remove(menuGroup)) return
-            if (toStart) order.add(0, menuGroup) else order.add(menuGroup)
-            editsStore.update(editPlaylistId) { current ->
-                current.copy(groupOrder = order + current.groupOrder.filter { it !in order })
-            }
-            (uiState as? ChannelListUiState.Loaded)?.let { uiState = it.copy(groups = order.toList()) }
-            reloadTrigger++
-        }
-
-        val menuOptions = buildList {
-            if (groupIndex > 0) add(ChoiceOption("بردن به اول لیست") { moveGroup(true) })
-            if (groupIndex in 0 until visibleGroups.lastIndex) add(ChoiceOption("بردن به آخر لیست") { moveGroup(false) })
-            if (groupIndex > 0) add(ChoiceOption("بالا بردن دسته") { swapGroups(-1) })
-            if (groupIndex in 0 until visibleGroups.lastIndex) add(ChoiceOption("پایین بردن دسته") { swapGroups(1) })
-            add(
-                ChoiceOption("پنهان کردن دسته") {
-                    editsStore.update(editPlaylistId) { it.copy(hiddenGroups = it.hiddenGroups + menuGroup) }
-                    if (selectedGroup == menuGroup) selectedGroup = GROUP_ALL
-                    (uiState as? ChannelListUiState.Loaded)?.let { loaded ->
-                        uiState = loaded.copy(
-                            channels = loaded.channels.filterNot { it.group == menuGroup },
-                            groups = loaded.groups - menuGroup
-                        )
-                    }
-                    reloadTrigger++
-                }
-            )
-            add(ChoiceOption("موتور پخش این دسته…") { engineMenuGroup = menuGroup })
-        }
-        NovaChoiceDialog(title = menuGroup, options = menuOptions, onDismiss = { groupMenu = null })
+        GroupContextMenuDialog(
+            context = context,
+            menuGroup = menuGroup,
+            editPlaylistId = editPlaylistId,
+            uiState = uiState,
+            selectedGroup = selectedGroup,
+            onUpdateUiState = { uiState = it },
+            onSelectGroup = { selectedGroup = it },
+            onOpenEngineMenu = { engineMenuGroup = it },
+            onReload = { reloadTrigger++ },
+            onDismiss = { groupMenu = null }
+        )
     }
 
     var showMyCategories by remember { mutableStateOf(false) }
     var allGroups by remember { mutableStateOf<List<String>>(emptyList()) }
     val myPlaylist = activePlaylist
     if (showMyCategories && myPlaylist != null) {
-        val editsStore = ChannelEditsStore.of(context)
-        var hidden by remember { mutableStateOf(editsStore.editsFor(myPlaylist.id).hiddenGroups) }
-        LaunchedEffect(myPlaylist.id) {
-            val result = channelsRepo.fetchChannels(myPlaylist, applyEdits = false)
-            if (result is ChannelRepository.Result.Success) {
-                allGroups = result.channels.map { it.group }.distinct().filter { it.isNotBlank() }
-            }
-        }
-        fun saveHidden(value: Set<String>) {
-            hidden = value
-            editsStore.update(myPlaylist.id) { it.copy(hiddenGroups = value) }
-        }
-        MyCategoriesDialog(
-            groups = allGroups,
-            hidden = hidden,
+        MyCategoriesControllerDialog(
+            context = context,
+            playlist = myPlaylist,
+            channelsRepo = channelsRepo,
             isPersian = isPersian,
-            onToggle = { saveHidden(if (it in hidden) hidden - it else hidden + it) },
-            onShowAll = { saveHidden(emptySet()) },
-            onDismiss = {
+            allGroups = allGroups,
+            onAllGroupsLoaded = { allGroups = it },
+            onDismissAndReload = {
                 showMyCategories = false
                 reloadTrigger++
             }
@@ -314,17 +225,10 @@ fun ChannelListScreen(
 
     val engineGroup = engineMenuGroup
     if (engineGroup != null && editPlaylistId != null) {
-        val editsStore = ChannelEditsStore.of(context)
-        val currentEngine = parseBackend(editsStore.editsFor(editPlaylistId).engineByGroup[engineGroup])
-        NovaChoiceDialog(
-            title = "موتور پخش «$engineGroup»",
-            options = engineOptions(currentEngine) { picked ->
-                editsStore.update(editPlaylistId) { current ->
-                    val map = current.engineByGroup.toMutableMap()
-                    if (picked == null) map.remove(engineGroup) else map[engineGroup] = picked.name
-                    current.copy(engineByGroup = map)
-                }
-            },
+        GroupEngineMenuDialog(
+            context = context,
+            engineGroup = engineGroup,
+            editPlaylistId = editPlaylistId,
             onDismiss = { engineMenuGroup = null }
         )
     }
@@ -556,20 +460,10 @@ fun ChannelListScreen(
     val pickerIndex = qualityPickerFor
     val pickerChannel = pickerIndex?.let { filteredChannels.getOrNull(it) }
     if (pickerIndex != null && pickerChannel != null) {
-        val pickerKey = "${pickerChannel.group}|${pickerChannel.name}"
-        val rememberedLabel = QualityPrefs.rememberedLabel(context, pickerKey)
-        NovaQualityPickerDialog(
-            title = pickerChannel.name,
-            choices = pickerChannel.variants.map { v ->
-                QualityChoice(
-                    label = v.label,
-                    hint = qualityHintFor(v.rank),
-                    selected = v.label == rememberedLabel
-                )
-            },
-            initialIndex = pickerChannel.variants.indexOfFirst { it.label == rememberedLabel }.coerceAtLeast(0),
-            onPick = { i ->
-                QualityPrefs.remember(context, pickerKey, pickerChannel.variants[i].label)
+        ChannelQualityPickerDialog(
+            context = context,
+            pickerChannel = pickerChannel,
+            onPick = {
                 qualityPickerFor = null
                 onChannelClick(filteredChannels, pickerIndex)
             },
@@ -625,99 +519,24 @@ fun ChannelListScreen(
                 )
 
                 when (val state = uiState) {
-                    ChannelListUiState.Loading -> {
-                        Box(
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(14.dp)
-                            ) {
-                                CircularProgressIndicator(color = NeonCyan, strokeWidth = 3.dp)
-                                Text(
-                                    text = stringResource(R.string.channels_loading),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = NovaTextPrimary
-                                )
-                            }
-                        }
-                    }
+                    ChannelListUiState.Loading -> ChannelListLoadingView(modifier = Modifier.weight(1f))
 
-                    ChannelListUiState.NoPlaylist -> {
-                        Box(
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(18.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.LiveTv,
-                                    contentDescription = null,
-                                    tint = NeonCyan,
-                                    modifier = Modifier.size(56.dp)
-                                )
-                                Text(
-                                    text = stringResource(R.string.channels_empty_no_playlist),
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = NovaTextPrimary,
-                                    textAlign = TextAlign.Center
-                                )
-                                NovaPillButton(
-                                    icon = Icons.Outlined.Add,
-                                    text = stringResource(R.string.action_add_playlist),
-                                    onClick = onAddPlaylistClick,
-                                    modifier = Modifier.focusRequester(actionFocus)
-                                )
-                            }
-                        }
-                    }
+                    ChannelListUiState.NoPlaylist -> ChannelListNoPlaylistView(
+                        actionFocus = actionFocus,
+                        onAddPlaylistClick = onAddPlaylistClick,
+                        modifier = Modifier.weight(1f)
+                    )
 
-                    is ChannelListUiState.Error -> {
-                        val localizedErrorMessage = when (state.type) {
-                            ChannelErrorType.NO_INTERNET_OR_DNS ->
-                                stringResource(R.string.error_no_internet_dns)
-                            ChannelErrorType.TIMEOUT ->
-                                stringResource(R.string.error_timeout)
-                            ChannelErrorType.HTTP_ERROR ->
-                                stringResource(R.string.error_http_code, state.httpCode ?: 0)
-                            ChannelErrorType.INVALID_FORMAT ->
-                                stringResource(R.string.error_invalid_playlist_format)
-                        }
-                        Box(
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(16.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.ErrorOutline,
-                                    contentDescription = null,
-                                    tint = NovaError,
-                                    modifier = Modifier.size(54.dp)
-                                )
-                                Text(
-                                    text = localizedErrorMessage,
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = NovaTextPrimary,
-                                    textAlign = TextAlign.Center
-                                )
-                                NovaPillButton(
-                                    icon = Icons.Outlined.Refresh,
-                                    text = stringResource(R.string.action_retry),
-                                    onClick = {
-                                        forceRefresh = true
-                                        reloadTrigger++
-                                    },
-                                    modifier = Modifier.focusRequester(actionFocus)
-                                )
-                            }
-                        }
-                    }
+                    is ChannelListUiState.Error -> ChannelListErrorView(
+                        type = state.type,
+                        httpCode = state.httpCode,
+                        actionFocus = actionFocus,
+                        onRetry = {
+                            forceRefresh = true
+                            reloadTrigger++
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
 
                     is ChannelListUiState.Loaded -> {
                         // تلویزیون و صفحهٔ پهن: سه ستون کنار هم (دسته‌ها، کانال‌ها، پیش‌نمایش)

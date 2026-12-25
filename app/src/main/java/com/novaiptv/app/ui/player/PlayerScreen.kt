@@ -2,12 +2,7 @@ package com.novaiptv.app.ui.player
 
 import com.novaiptv.app.player.RemotePrefs
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
-import android.content.Context
-import android.net.ConnectivityManager
-import android.net.Network
 import android.net.TrafficStats
-import android.os.Handler
-import android.os.Looper
 import android.os.Process
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -15,28 +10,13 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -50,10 +30,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -62,41 +40,26 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.os.ConfigurationCompat
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.media3.common.C
-import com.novaiptv.app.R
 import com.novaiptv.app.data.epg.ChannelEpgPrefs
-import com.novaiptv.app.data.epg.EpgFormat
 import com.novaiptv.app.data.epg.EpgProgram
 import com.novaiptv.app.data.epg.NowNext
-import com.novaiptv.app.localization.LocaleFormatter
-import com.novaiptv.app.player.ExoCallbacks
 import com.novaiptv.app.player.ExoEngine
+import com.novaiptv.app.player.MultiQualityMode
 import com.novaiptv.app.player.PlayError
 import com.novaiptv.app.player.PlaySource
 import com.novaiptv.app.player.PlayerBackend
 import com.novaiptv.app.player.PlayerDiagnostics
 import com.novaiptv.app.player.PlayerPrefs
 import com.novaiptv.app.player.PlayerSettings
-import com.novaiptv.app.player.MultiQualityMode
 import com.novaiptv.app.player.QualityMode
 import com.novaiptv.app.player.QualityPrefs
 import com.novaiptv.app.player.VlcEngine
-import com.novaiptv.app.ui.components.ChoiceOption
-import com.novaiptv.app.ui.components.NovaChoiceDialog
-import com.novaiptv.app.ui.components.engineLabel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import org.videolan.libvlc.MediaPlayer
 import org.videolan.libvlc.util.VLCVideoLayout
 
 data class PlayerChannel(
@@ -109,14 +72,6 @@ data class PlayerChannel(
 )
 
 private val AUTO_RETRY_DELAYS_MS = longArrayOf(2000L, 4000L, 8000L, 15000L, 30000L)
-
-private enum class PlayerDialog {
-    EPG,
-    AUDIO,
-    SUBTITLES,
-    QUALITY,
-    ENGINE
-}
 
 @Composable
 fun PlayerScreen(
@@ -358,108 +313,33 @@ fun PlayerScreen(
         pokeHud()
     }
 
-    DisposableEffect(isVlc) {
-        if (isVlc) {
-            val vlc = try {
-                VlcEngine.player(context)
-            } catch (e: Throwable) {
-                null
-            }
-            if (vlc == null) {
-                error = PlayError.Unplayable
-            } else {
-                vlc.setEventListener(object : MediaPlayer.EventListener {
-                    override fun onEvent(event: MediaPlayer.Event) {
-                        when (event.type) {
-                            MediaPlayer.Event.Buffering -> {
-                                percentKnown = true
-                                buffering = event.buffering.toInt()
-                            }
-                            MediaPlayer.Event.Playing -> onStartedPlaying()
-                            MediaPlayer.Event.EncounteredError -> handleFailure(null)
-                            MediaPlayer.Event.EndReached -> handleFailure(null)
-                            else -> Unit
-                        }
-                    }
-                })
-            }
-            onDispose {
-                try {
-                    vlc?.setEventListener(null)
-                } catch (e: Throwable) {
-                }
-                VlcEngine.stop()
-            }
-        } else {
-            onDispose { }
-        }
-    }
+    PlayerVlcEffects(
+        context = context,
+        isVlc = isVlc,
+        layout = layout,
+        backend = backend,
+        onBuffering = {
+            percentKnown = true
+            buffering = it
+        },
+        onStartedPlaying = ::onStartedPlaying,
+        onFailure = ::handleFailure,
+        onFatalError = { error = it }
+    )
 
-    DisposableEffect(layout) {
-        val l = layout
-        val vlc = if (l != null) {
-            try {
-                VlcEngine.player(context)
-            } catch (e: Throwable) {
-                null
-            }
-        } else {
-            null
-        }
-        if (l != null && vlc != null) {
-            try {
-                vlc.attachViews(l, null, false, backend.decode?.textureView ?: false)
-            } catch (e: Throwable) {
-                error = PlayError.Unplayable
-            }
-        }
-        onDispose {
-            if (l != null && vlc != null) {
-                try {
-                    vlc.detachViews()
-                } catch (e: Throwable) {
-                }
-            }
-        }
-    }
-
-    DisposableEffect(isVlc) {
-        if (!isVlc) {
-            ExoEngine.setCallbacks(context, object : ExoCallbacks {
-                override fun onPlaying() {
-                    onStartedPlaying()
-                }
-
-                override fun onBuffering(active: Boolean) {
-                    percentKnown = false
-                    buffering = if (active) 0 else 100
-                    if (active && isPlayingActive) noteStall()
-                }
-
-                override fun onFailure(reason: PlayError) {
-                    handleFailure(reason)
-                }
-
-                override fun onVideoAspect(aspect: Float) {
-                    if (aspect > 0f) videoAspect = aspect
-                    runCatching {
-                        val h = ExoEngine.player(context).videoSize.height
-                        if (h > 0) resolutionLabel = resolutionLabelFor(h)
-                    }
-                }
-            })
-            onDispose {
-                ExoEngine.setCallbacks(context, null)
-                ExoEngine.stop()
-            }
-        } else {
-            onDispose { }
-        }
-    }
-
-    DisposableEffect(Unit) {
-        onDispose { ExoEngine.release() }
-    }
+    PlayerExoEffects(
+        context = context,
+        isVlc = isVlc,
+        onStartedPlaying = ::onStartedPlaying,
+        onBuffering = { active ->
+            percentKnown = false
+            buffering = if (active) 0 else 100
+            if (active && isPlayingActive) noteStall()
+        },
+        onFailure = ::handleFailure,
+        onVideoAspect = { videoAspect = it },
+        onResolution = { resolutionLabel = it }
+    )
 
     LaunchedEffect(channelIndex, sourceIndex, backend, playToken) {
         val url = latestChannels.getOrNull(channelIndex)
@@ -523,63 +403,19 @@ fun PlayerScreen(
         }
     }
 
-    DisposableEffect(Unit) {
-        val cm = try {
-            context.applicationContext
-                .getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        } catch (e: Exception) {
-            null
+    PlayerConnectivityEffect(
+        context = context,
+        onOnlineChange = { isOnline = it },
+        onReconnected = {
+            autoAttempt = 0
+            retryNow()
         }
-        val main = Handler(Looper.getMainLooper())
-        var wasOffline = !PlayerDiagnostics.isOnline(context)
-        isOnline = !wasOffline
-        val callback = object : ConnectivityManager.NetworkCallback() {
-            override fun onLost(network: Network) {
-                main.post {
-                    wasOffline = true
-                    isOnline = false
-                }
-            }
+    )
 
-            override fun onAvailable(network: Network) {
-                main.post {
-                    isOnline = true
-                    if (wasOffline) {
-                        wasOffline = false
-                        autoAttempt = 0
-                        retryNow()
-                    }
-                }
-            }
-        }
-        try {
-            cm?.registerDefaultNetworkCallback(callback)
-        } catch (e: Exception) {
-        }
-        onDispose {
-            main.removeCallbacksAndMessages(null)
-            try {
-                cm?.unregisterNetworkCallback(callback)
-            } catch (e: Exception) {
-            }
-        }
-    }
-
-    DisposableEffect(lifecycleOwner) {
-        var wasStopped = false
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) {
-                wasStopped = true
-                VlcEngine.stop()
-                ExoEngine.stop()
-            } else if (event == Lifecycle.Event.ON_START && wasStopped) {
-                wasStopped = false
-                playToken += 1
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
+    PlayerLifecycleStopEffect(
+        lifecycleOwner = lifecycleOwner,
+        onRestart = { playToken += 1 }
+    )
 
     LaunchedEffect(error != null, showInfo) {
         delay(50)
@@ -770,220 +606,60 @@ fun PlayerScreen(
         }
 
         if (buffering < 100 && error == null) {
-            if (percentKnown) {
-                Text(
-                    text = EpgFormat.digits(context, "$buffering%"),
-                    color = Color.White,
-                    fontSize = 22.sp,
-                    modifier = Modifier.align(Alignment.Center)
-                )
-            } else {
-                CircularProgressIndicator(
-                    color = HudNeonCyan,
-                    modifier = Modifier.align(Alignment.Center)
-                )
-            }
+            PlayerBufferingOverlay(
+                context = context,
+                buffering = buffering,
+                percentKnown = percentKnown,
+                modifier = Modifier.align(Alignment.Center)
+            )
         }
 
         val currentError = error
         if (currentError != null) {
-            var retryFocused by remember { mutableStateOf(false) }
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(20.dp),
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(48.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(Color.Black.copy(alpha = 0.8f))
-                    .border(1.dp, HudNeonCyan.copy(alpha = 0.5f), RoundedCornerShape(20.dp))
-                    .padding(32.dp)
-            ) {
-                Text(
-                    text = errorMessage(currentError),
-                    color = Color.White,
-                    fontSize = 20.sp,
-                    textAlign = TextAlign.Center
-                )
-                Button(
-                    onClick = {
-                        autoAttempt = 0
-                        retryNow()
-                    },
-                    modifier = Modifier
-                        .focusRequester(retryFocus)
-                        .onFocusChanged { retryFocused = it.isFocused }
-                        .border(
-                            width = if (retryFocused) 3.dp else 0.dp,
-                            color = HudNeonCyan
-                        )
-                ) {
-                    Text(stringResource(R.string.action_retry))
-                }
-            }
+            PlayerErrorOverlay(
+                error = currentError,
+                retryFocus = retryFocus,
+                onRetry = {
+                    autoAttempt = 0
+                    retryNow()
+                },
+                modifier = Modifier.align(Alignment.Center)
+            )
         }
 
         BrightnessIndicator(brightness)
     }
 
-    when (activeDialog) {
-        PlayerDialog.EPG -> {
-            val detail = selectedEpgProgram
-            if (detail != null) {
-                AlertDialog(
-                    onDismissRequest = { selectedEpgProgram = null },
-                    title = { Text(detail.title) },
-                    text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(EpgFormat.range(context, detail))
-                            Text(
-                                detail.desc.ifBlank {
-                                    stringResource(R.string.epg_no_description)
-                                }
-                            )
-                        }
-                    },
-                    confirmButton = {
-                        TextButton(onClick = { selectedEpgProgram = null }) {
-                            Text(stringResource(R.string.settings_back))
-                        }
-                    }
-                )
-            } else {
-                val nn = currentNowNext
-                val upcoming = currentUpcomingPrograms
-                val nowLabel = stringResource(R.string.guide_now)
-                val nextLabel = stringResource(R.string.guide_next)
-                val options = buildList {
-                    if (nn?.now != null) {
-                        add(
-                            ChoiceOption(
-                                "$nowLabel: ${nn.now.title} (${EpgFormat.range(context, nn.now)})"
-                            ) { selectedEpgProgram = nn.now }
-                        )
-                    }
-                    if (nn?.next != null) {
-                        add(
-                            ChoiceOption(
-                                "$nextLabel: ${nn.next.title} (${EpgFormat.range(context, nn.next)})"
-                            ) { selectedEpgProgram = nn.next }
-                        )
-                    }
-                    // برنامه‌های آیندهٔ بیشتر (به جز مواردی که بالا نمایش داده شدند)
-                    val shownKeys = setOfNotNull(
-                        nn?.now?.let { "${it.start}|${it.title}" },
-                        nn?.next?.let { "${it.start}|${it.title}" }
-                    )
-                    val rest = upcoming.filter { "${it.start}|${it.title}" !in shownKeys }
-                    if (rest.isNotEmpty()) {
-                        rest.forEach { program ->
-                            add(
-                                ChoiceOption(
-                                    "${program.title} (${EpgFormat.range(context, program)})"
-                                ) { selectedEpgProgram = program }
-                            )
-                        }
-                    }
-                    if (isEmpty()) {
-                        add(ChoiceOption(context.getString(R.string.guide_no_program)) {})
-                    }
-                }
-                NovaChoiceDialog(
-                    title = channel?.title ?: stringResource(R.string.epg_dialog_title),
-                    options = options,
-                    onDismiss = {
-                        selectedEpgProgram = null
-                        activeDialog = null
-                    }
-                )
-            }
-        }
-
-        PlayerDialog.AUDIO -> {
-            val options = buildTrackOptions(context, backend, C.TRACK_TYPE_AUDIO, isPersian)
-            NovaChoiceDialog(
-                title = if (isPersian) "مسیر صدا" else "Audio Track",
-                options = options,
-                onDismiss = { activeDialog = null }
-            )
-        }
-
-        PlayerDialog.SUBTITLES -> {
-            val options = buildTrackOptions(context, backend, C.TRACK_TYPE_TEXT, isPersian)
-            NovaChoiceDialog(
-                title = if (isPersian) "زیرنویس" else "Subtitles",
-                options = options,
-                onDismiss = { activeDialog = null }
-            )
-        }
-
-        PlayerDialog.QUALITY -> {
-            val options = if (sources.size > 1) {
-                val isAuto = qualityMode == QualityMode.AUTO
-                val autoRow = ChoiceOption(
-                    (if (isAuto) "✓ " else "") + (if (isPersian) "خودکار" else "Auto")
-                ) {
-                    qualityMode = QualityMode.AUTO
-                    stallTimes.clear()
-                    pokeHud()
-                }
-                val rows = sources.mapIndexed { idx, src ->
-                    val prefix = when {
-                        idx == sourceIndex && !isAuto -> "✓ "
-                        idx == sourceIndex -> "● "
-                        else -> ""
-                    }
-                    val defaultLabel = if (isPersian) {
-                        "منبع ${LocaleFormatter.formatNumber(context, idx + 1)}"
-                    } else {
-                        "Source ${idx + 1}"
-                    }
-                    val name = src.label.ifBlank { defaultLabel }
-                    ChoiceOption("$prefix$name") {
-                        sourceIndex = idx
-                        failedCount = 0
-                        error = null
-                        resolutionLabel = ""
-                        isPlayingActive = false
-                        pinQuality(idx)
-                    }
-                }
-                if (multiMode == MultiQualityMode.AUTO) listOf(autoRow) + rows else rows
-            } else {
-                val shown = if (resolutionLabel.isNotEmpty()) {
-                    "$resolutionLabel (${backend.label})"
-                } else {
-                    backend.label
-                }
-                listOf(ChoiceOption("✓ $shown") {})
-            }
-            NovaChoiceDialog(
-                title = if (isPersian) "کیفیت پخش" else "Quality",
-                options = options,
-                onDismiss = { activeDialog = null }
-            )
-        }
-
-        PlayerDialog.ENGINE -> {
-            val engines = PlayerBackend.values().map { option ->
-                val prefix = if (option == backend) "✓ " else ""
-                ChoiceOption("$prefix${engineLabel(option)}") {
-                    selectBackend(option)
-                }
-            }
-            val levels = listOf(100, 75, 50, 30).map { percent ->
-                ChoiceOption(context.getString(R.string.brightness_level, percent)) {
-                    brightness.set(percent / 100f)
-                }
-            }
-            val options = engines + levels
-            NovaChoiceDialog(
-                title = stringResource(R.string.settings_player_engine_dialog_title),
-                options = options,
-                onDismiss = { activeDialog = null }
-            )
-        }
-
-        null -> Unit
-    }
+    PlayerActiveDialog(
+        activeDialog = activeDialog,
+        context = context,
+        isPersian = isPersian,
+        channel = channel,
+        sources = sources,
+        sourceIndex = sourceIndex,
+        backend = backend,
+        resolutionLabel = resolutionLabel,
+        qualityMode = qualityMode,
+        multiMode = multiMode,
+        currentNowNext = currentNowNext,
+        currentUpcomingPrograms = currentUpcomingPrograms,
+        selectedEpgProgram = selectedEpgProgram,
+        brightness = brightness,
+        onSelectEpgProgram = { selectedEpgProgram = it },
+        onSelectAutoQuality = {
+            qualityMode = QualityMode.AUTO
+            stallTimes.clear()
+            pokeHud()
+        },
+        onSelectSource = { idx ->
+            sourceIndex = idx
+            failedCount = 0
+            error = null
+            resolutionLabel = ""
+            isPlayingActive = false
+            pinQuality(idx)
+        },
+        onSelectBackend = ::selectBackend,
+        onDismiss = { activeDialog = null }
+    )
 }
