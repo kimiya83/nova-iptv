@@ -1,3 +1,4 @@
+
 name: Build Android APK
 
 on:
@@ -24,9 +25,9 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "9.3.1"
+          gradle-version: "8.9"
 
-      - name: Set up keystore and build
+      - name: Set up keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_B64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -35,17 +36,28 @@ jobs:
             echo "Keystore secrets are missing"
             exit 1
           fi
+
           echo "$KEYSTORE_BASE64" | base64 -di > debug.keystore
-          KEY_ALIAS=$(keytool -J-Duser.language=en -list -v -keystore debug.keystore -storepass "$KEYSTORE_PASSWORD" | sed -n 's/^Alias name: //p' | head -n1)
+
+          KEY_ALIAS=$(keytool -J-Duser.language=en -list -v \
+            -keystore debug.keystore \
+            -storepass "$KEYSTORE_PASSWORD" |
+            sed -n 's/^Alias name: //p' | head -n1)
+
           if [ -z "$KEY_ALIAS" ]; then
-            echo "Cannot read keystore: check the secrets"
+            echo "Cannot read keystore"
             exit 1
           fi
-          export KEY_ALIAS
-          gradle assembleDebug --stacktrace
 
-      - name: Upload Debug APK
+          echo "KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+
+      - name: Build Release APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: gradle assembleRelease --stacktrace
+
+      - name: Upload Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: nova-iptv-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: nova-iptv-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
