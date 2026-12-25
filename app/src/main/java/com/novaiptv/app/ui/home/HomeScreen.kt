@@ -67,6 +67,10 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.novaiptv.app.R
+import com.novaiptv.app.data.xtream.AccountStatus
+import com.novaiptv.app.ui.channels.resolveLocalIpAddress
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.novaiptv.app.localization.LocaleFormatter
 import com.novaiptv.app.ui.components.FocusableCard
 import com.novaiptv.app.ui.components.NovaIconButton
@@ -81,10 +85,6 @@ import java.util.Calendar
 import kotlinx.coroutines.delay
 
 // Temporary demo account/network values until account & playlist backend is connected.
-private const val DemoExpiryMillis = 1799366400000L // 18 Dey 1405 / 08 Jan 2027
-private const val DemoDaysLeft = 23
-private const val DemoIp = "185.20.14.88"
-private const val DemoMaskedIp = "185.20.xx.xx"
 private val NovaDisconnectedColor get() = nova(0xFFFF5252)
 
 @Composable
@@ -120,6 +120,16 @@ fun HomeScreen(
     }
 
     val isConnected = rememberNetworkConnectedState(context)
+
+    var localIp by remember { mutableStateOf("—") }
+    LaunchedEffect(isConnected) {
+        localIp = withContext(Dispatchers.IO) { resolveLocalIpAddress() } ?: "—"
+    }
+
+    var expiry by remember { mutableStateOf<AccountStatus.Expiry?>(null) }
+    LaunchedEffect(isConnected) {
+        expiry = AccountStatus.load(context)
+    }
 
     val addPlaylistFocus = remember { FocusRequester() }
     val continueFocus = remember { FocusRequester() }
@@ -172,8 +182,16 @@ fun HomeScreen(
         append(LocaleFormatter.formatNumber(context, minute % 10))
     }
     val dateText = LocaleFormatter.formatFullDate(context, now)
-    val expiryText = LocaleFormatter.formatDate(context, DemoExpiryMillis)
-    val daysLeftText = LocaleFormatter.formatDaysLeft(context, DemoDaysLeft)
+    val expiryText = when (val e = expiry) {
+        null -> "…"
+        is AccountStatus.Expiry.At -> LocaleFormatter.formatDate(context, e.millis)
+        AccountStatus.Expiry.Unlimited -> if (isRtl) "نامحدود" else "Unlimited"
+        AccountStatus.Expiry.Unavailable -> if (isRtl) "نامشخص" else "Unknown"
+    }
+    val daysLeftText = (expiry as? AccountStatus.Expiry.At)?.let {
+        val left = it.millis - now
+        LocaleFormatter.formatDaysLeft(context, if (left < 0) -1 else (left / 86_400_000L).toInt())
+    }
 
     val textShadow = Shadow(
         color = Color.Black.copy(alpha = 0.80f),
@@ -307,7 +325,7 @@ fun HomeScreen(
                     )
                 }
                 Text(
-                    text = stringResource(R.string.home_ip, DemoIp),
+                    text = stringResource(R.string.home_ip, localIp),
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontSize = (15f * scale).sp,
                         lineHeight = (20f * scale).sp,
@@ -508,25 +526,17 @@ fun HomeScreen(
                     ),
                     color = NovaTextPrimary
                 )
-                Text(
-                    text = daysLeftText,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = (14f * scale).sp,
-                        lineHeight = (19f * scale).sp,
-                        shadow = textShadow
-                    ),
-                    color = NovaTextSecondary
-                )
-                Text(
-                    text = stringResource(R.string.home_ip, DemoMaskedIp),
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = (14f * scale).sp,
-                        lineHeight = (19f * scale).sp,
-                        textDirection = TextDirection.Ltr,
-                        shadow = textShadow
-                    ),
-                    color = NovaTextSecondary
-                )
+                if (daysLeftText != null) {
+                    Text(
+                        text = daysLeftText,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = (14f * scale).sp,
+                            lineHeight = (19f * scale).sp,
+                            shadow = textShadow
+                        ),
+                        color = NovaTextSecondary
+                    )
+                }
             }
 
             // Bottom Center: 6 small navigation icon buttons (Search, Archive, Lists, History, Settings, Power)
