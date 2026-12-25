@@ -1,3 +1,4 @@
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -29,8 +30,15 @@ android {
         debug {
             signingConfig = signingConfigs.getByName("debugConfig")
         }
+
         release {
-            isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("debugConfig")
+            isMinifyEnabled = true
+            isShrinkResources = true
+
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt")
+            )
         }
     }
 
@@ -55,10 +63,9 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = true
-            pickFirsts += listOf(
-                "**/libc++_shared.so"
-            )
+            pickFirsts += listOf("**/libc++_shared.so")
         }
+
         resources {
             pickFirsts += listOf("META-INF/**")
         }
@@ -68,6 +75,7 @@ android {
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
     implementation(composeBom)
+
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
     debugImplementation("androidx.compose.ui:ui-tooling")
@@ -94,7 +102,7 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-hls:$media3Version")
     implementation("androidx.media3:media3-ui:$media3Version")
 
-    // Real VLC engine
+    // VLC engine - preserved
     implementation("org.videolan.android:libvlc-all:3.6.0")
 
     testImplementation("junit:junit:4.13.2")
