@@ -294,6 +294,16 @@ fun HistoryScreenContent(
                     }
                 }
             } else {
+                // کلید پایدار و یکتا برای جلوگیری از پرش فوکوس و خطای کلید تکراری
+                val historyRowKeys = remember(history) {
+                    val seen = HashMap<String, Int>(history.size)
+                    history.map { item ->
+                        val base = "${item.playlistId}|${item.url}|${item.name}"
+                        val occ = seen.getOrDefault(base, 0)
+                        seen[base] = occ + 1
+                        if (occ == 0) base else "$base#$occ"
+                    }
+                }
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -301,7 +311,7 @@ fun HistoryScreenContent(
                 ) {
                     itemsIndexed(
                         items = history,
-                        key = { index, item -> "${index}_${item.playlistId}_${item.url}" }
+                        key = { index, _ -> historyRowKeys[index] }
                     ) { index, item ->
                         val isFav = (item.playlistId to item.url) in favoriteKeys
                         val playlistName = playlistNames[item.playlistId].orEmpty()

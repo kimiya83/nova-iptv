@@ -665,6 +665,16 @@ fun SearchScreenContent(
                         }
 
                         else -> {
+                            // کلید پایدار و یکتا برای جلوگیری از پرش فوکوس و خطای کلید تکراری
+                            val resultRowKeys = remember(results) {
+                                val seen = HashMap<String, Int>(results.size)
+                                results.map { ch ->
+                                    val base = "${ch.url}|${ch.tvgId}|${ch.name}"
+                                    val occ = seen.getOrDefault(base, 0)
+                                    seen[base] = occ + 1
+                                    if (occ == 0) base else "$base#$occ"
+                                }
+                            }
                             LazyColumn(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -674,7 +684,7 @@ fun SearchScreenContent(
                             ) {
                                 itemsIndexed(
                                     items = results,
-                                    key = { index, channel -> "${index}_${channel.url}_${channel.name}" }
+                                    key = { index, _ -> resultRowKeys[index] }
                                 ) { index, channel ->
                                     val isFav = channel.url in favoriteUrls
                                     val rowModifier = if (index == 0) {

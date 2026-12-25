@@ -780,6 +780,16 @@ fun ChannelListScreen(
                                         modifier = Modifier.fillMaxSize()
                                     )
                                 } else {
+                                    // کلید پایدار و یکتا برای جلوگیری از پرش فوکوس و خطای کلید تکراری
+                                    val channelRowKeys = remember(filteredChannels) {
+                                        val seen = HashMap<String, Int>(filteredChannels.size)
+                                        filteredChannels.map { ch ->
+                                            val base = "${ch.url}|${ch.tvgId}|${ch.name}"
+                                            val occ = seen.getOrDefault(base, 0)
+                                            seen[base] = occ + 1
+                                            if (occ == 0) base else "$base#$occ"
+                                        }
+                                    }
                                     LazyColumn(
                                         state = channelListState,
                                         modifier = Modifier.fillMaxSize(),
@@ -788,7 +798,7 @@ fun ChannelListScreen(
                                     ) {
                                         itemsIndexed(
                                             items = filteredChannels,
-                                            key = { index, ch -> "${index}_${ch.url}_${ch.name}" }
+                                            key = { index, _ -> channelRowKeys[index] }
                                         ) { index, channel ->
                                             val isFav = channel.isIn(activeFavoriteUrls)
                                             val isSelected = index == focusedChannelIndex
