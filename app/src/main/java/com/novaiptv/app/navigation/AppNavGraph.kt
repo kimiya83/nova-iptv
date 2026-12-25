@@ -208,7 +208,7 @@ internal fun MainActivity.AppNavGraph(
                     }
                 },
                 onSettingsClick = { currentScreen = Screen.SETTINGS },
-                onPowerClick = { finish() }
+                onPowerClick = { requestExit() }
             )
         }
         Screen.SETTINGS -> {
