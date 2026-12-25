@@ -1,3 +1,4 @@
+
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">NOVA IPTV</string>
@@ -133,6 +134,7 @@
     <string name="sports_live_badge">● زنده</string>
     <string name="sports_tab_channels">کانال‌ها</string>
     <string name="sports_tab_matches">بازی‌های امروز</string>
+    <string name="sports_tab_online">نتایج اینترنتی</string>
     <string name="sports_tab_schedule">برنامه پخش</string>
     <string name="status_connected">متصل</string>
     <string name="status_disconnected">قطع</string>
