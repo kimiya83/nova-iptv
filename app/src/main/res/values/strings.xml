@@ -1,3 +1,4 @@
+
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">NOVA IPTV</string>
@@ -40,7 +41,7 @@
     <string name="epg_match_title">Match EPG: %1$s</string>
     <string name="epg_no_data">No guide data available</string>
     <string name="epg_no_description">No description available</string>
-    <string name="epg_no_match">Guide downloaded but no channels matched. Use Match EPG on a channel or set a better EPG URL.</string>
+    <string name="epg_no_match">EPG downloaded but no channels matched. Use Match EPG on a channel or set a better EPG URL.</string>
     <string name="epg_offset_done">Save</string>
     <string name="epg_offset_reset">Reset (0)</string>
     <string name="epg_offset_title">EPG time offset</string>
@@ -133,6 +134,7 @@
     <string name="sports_live_badge">● LIVE</string>
     <string name="sports_tab_channels">Channels</string>
     <string name="sports_tab_matches">Today\'s matches</string>
+    <string name="sports_tab_online">Online scores</string>
     <string name="sports_tab_schedule">Schedule</string>
     <string name="status_connected">Connected</string>
     <string name="status_disconnected">Disconnected</string>
