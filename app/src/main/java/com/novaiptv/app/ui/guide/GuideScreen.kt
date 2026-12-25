@@ -81,11 +81,16 @@ import java.util.Calendar
 
 private const val DAY_MS = 24L * 3600_000L
 
+private class GuideChannelEntry(
+    val key: String,
+    val channel: Channel,
+    val programs: List<EpgProgram>
+)
+
 private class GuideRowItem(
     val key: String,
     val channel: Channel,
-    val nowNext: NowNext,
-    val dayPrograms: List<EpgProgram>
+    val nowNext: NowNext
 )
 
 /** راهنمای تلویزیون: کانال‌هایی که برنامه دارند، همراه با جست‌وجو، دسته‌بندی، انتخاب روز و توضیحات برنامه. */
@@ -230,8 +235,10 @@ private fun GuideContent(
     val context = LocalContext.current
     val epgPrefsVersion = ChannelEpgPrefs.version
 
+    val nowMinute = now / 60_000L
+
     // شروع روز انتخاب‌شده بر اساس منطقه زمانی دستگاه
-    val dayStartMs = remember(now / 60_000L, selectedDayOffset) {
+    val dayStartMs = remember(nowMinute, selectedDayOffset) {
         Calendar.getInstance().apply {
             timeInMillis = now
             set(Calendar.HOUR_OF_DAY, 0)
@@ -243,17 +250,25 @@ private fun GuideContent(
     }
     val dayEndMs = dayStartMs + DAY_MS
 
-    // کانال‌های دارای EPG (واکنش به تغییرات تطبیق دستی و اختلاف ساعت)
-    val epgChannels = remember(data, channels, epgPrefsVersion) {
-        channels.filter { data.forChannel(it) != null }
+    // محاسبهٔ یک‌بارهٔ برنامه‌ها و کلید یکتای هر کانال (فقط با تغییر داده یا نسخه تنظیمات EPG)
+    val epgEntries = remember(data, channels, epgPrefsVersion) {
+        val seen = HashMap<String, Int>()
+        channels.mapNotNull { channel ->
+            val programs = data.forChannel(channel) ?: return@mapNotNull null
+            val baseKey = "${channel.url}|${channel.tvgId}|${channel.name}"
+            val occ = seen.getOrDefault(baseKey, 0)
+            seen[baseKey] = occ + 1
+            val uniqueKey = if (occ == 0) baseKey else "$baseKey#$occ"
+            GuideChannelEntry(uniqueKey, channel, programs)
+        }
     }
 
-    val categories = remember(epgChannels) {
-        epgChannels.map { it.group.trim() }.filter { it.isNotEmpty() }.distinct().sorted()
+    val categories = remember(epgEntries) {
+        epgEntries.map { it.channel.group.trim() }.filter { it.isNotEmpty() }.distinct().sorted()
     }
 
     // روزهای موجود در بازهٔ داده‌های EPG (حداقل امروز)
-    val availableDays = remember(data, epgChannels, now / 60_000L, epgPrefsVersion) {
+    val availableDays = remember(epgEntries, nowMinute) {
         val todayStart = Calendar.getInstance().apply {
             timeInMillis = now
             set(Calendar.HOUR_OF_DAY, 0)
@@ -262,8 +277,8 @@ private fun GuideContent(
             set(Calendar.MILLISECOND, 0)
         }.timeInMillis
         val offsets = sortedSetOf(0)
-        for (ch in epgChannels) {
-            for (p in data.forChannel(ch).orEmpty()) {
+        for (entry in epgEntries) {
+            for (p in entry.programs) {
                 if (p.stop <= todayStart) continue
                 val diffDays = ((p.start - todayStart) / DAY_MS).toInt()
                 if (diffDays in 0..6) offsets.add(diffDays)
@@ -273,35 +288,43 @@ private fun GuideContent(
     }
 
     // ردیف‌های فیلترشده با کلید یکتای هر کانال
-    val rowItems = remember(epgChannels, data, searchQuery, selectedCategory, selectedDayOffset, dayStartMs, now / 60_000L, epgPrefsVersion) {
+    val rowItems = remember(epgEntries, searchQuery, selectedCategory, selectedDayOffset, dayStartMs, nowMinute) {
         val q = searchQuery.trim().lowercase()
-        val seen = HashMap<String, Int>()
-        epgChannels.mapNotNull { channel ->
+        epgEntries.mapNotNull { entry ->
+            val channel = entry.channel
             if (selectedCategory.isNotEmpty() && channel.group.trim() != selectedCategory) {
                 return@mapNotNull null
             }
-            val programs = data.forChannel(channel).orEmpty()
-            val dayPrograms = programs.filter { it.stop > dayStartMs && it.start < dayEndMs }
-            if (selectedDayOffset > 0 && dayPrograms.isEmpty()) {
-                return@mapNotNull null
-            }
-            if (q.isNotEmpty()) {
-                val matchChannel = channel.name.lowercase().contains(q) || channel.group.lowercase().contains(q)
-                val matchProgram = dayPrograms.any {
-                    it.title.lowercase().contains(q) || it.desc.lowercase().contains(q)
+            val programs = entry.programs
+            if (selectedDayOffset == 0) {
+                if (q.isNotEmpty()) {
+                    val matchChannel = channel.name.lowercase().contains(q) || channel.group.lowercase().contains(q)
+                    val matchProgram = programs.any {
+                        it.stop > dayStartMs && it.start < dayEndMs &&
+                            (it.title.lowercase().contains(q) || it.desc.lowercase().contains(q))
+                    }
+                    if (!matchChannel && !matchProgram) return@mapNotNull null
                 }
-                if (!matchChannel && !matchProgram) return@mapNotNull null
-            }
-            val baseKey = "${channel.url}|${channel.tvgId}|${channel.name}"
-            val occ = seen.getOrDefault(baseKey, 0)
-            seen[baseKey] = occ + 1
-            val uniqueKey = if (occ == 0) baseKey else "$baseKey#$occ"
-            val nn = if (selectedDayOffset == 0) {
-                data.nowNext(channel, now)
+                val idx = programs.indexOfFirst { it.stop > now }
+                val nn = if (idx < 0) {
+                    NowNext(null, null)
+                } else {
+                    val first = programs[idx]
+                    if (first.start <= now) NowNext(first, programs.getOrNull(idx + 1)) else NowNext(null, first)
+                }
+                GuideRowItem(entry.key, channel, nn)
             } else {
-                NowNext(dayPrograms.firstOrNull(), dayPrograms.getOrNull(1))
+                val dayPrograms = programs.filter { it.stop > dayStartMs && it.start < dayEndMs }
+                if (dayPrograms.isEmpty()) return@mapNotNull null
+                if (q.isNotEmpty()) {
+                    val matchChannel = channel.name.lowercase().contains(q) || channel.group.lowercase().contains(q)
+                    val matchProgram = dayPrograms.any {
+                        it.title.lowercase().contains(q) || it.desc.lowercase().contains(q)
+                    }
+                    if (!matchChannel && !matchProgram) return@mapNotNull null
+                }
+                GuideRowItem(entry.key, channel, NowNext(dayPrograms.firstOrNull(), dayPrograms.getOrNull(1)))
             }
-            GuideRowItem(uniqueKey, channel, nn, dayPrograms)
         }
     }
 
@@ -387,7 +410,11 @@ private fun GuideContent(
             contentPadding = PaddingValues(vertical = 6.dp, horizontal = 4.dp),
             modifier = Modifier.weight(1f).fillMaxWidth()
         ) {
-            itemsIndexed(rowItems, key = { _, item -> item.key }) { index, item ->
+            itemsIndexed(
+                items = rowItems,
+                key = { _, item -> item.key },
+                contentType = { _, _ -> "guide_row" }
+            ) { index, item ->
                 GuideRow(
                     channel = item.channel,
                     nowNext = item.nowNext,

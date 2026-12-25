@@ -17,34 +17,59 @@ class XmltvResult(
  */
 object XmltvParser {
 
-    // بازهٔ بزرگ‌تر برای نگهداری برنامه‌های چند روز آینده
-    private const val MAX_PER_CHANNEL = 300
-    private const val PAST_MS = 12L * 3600_000L
-    private const val FUTURE_MS = 7L * 24L * 3600_000L
+    // بازهٔ متعادل و سقف معقول برای سبک نگه‌داشتن حافظه و کش روی Android TV
+    private const val MAX_PER_CHANNEL = 50
+    private const val PAST_MS = 6L * 3600_000L
+    private const val FUTURE_MS = 24L * 3600_000L
 
-    /** فقط بخش کانال‌ها خوانده می‌شود؛ با رسیدن به اولین برنامه متوقف می‌شود. */
-    fun listChannels(input: InputStream): List<Pair<String, String>> {
+    /**
+     * فقط بخش کانال‌ها خوانده می‌شود؛ به محض رسیدن به اولین `<programme>` (پایان بخش `<channel>`)
+     * یا رسیدن به سقف اختیاری `maxChannels` متوقف می‌شود تا کل فایل خوانده نشود.
+     */
+    fun listChannels(input: InputStream, maxChannels: Int = Int.MAX_VALUE): List<Pair<String, String>> {
         val parser = Xml.newPullParser()
         parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
         parser.setInput(input, null)
         val result = ArrayList<Pair<String, String>>()
+        val nameBuf = StringBuilder()
         var id: String? = null
         var name: String? = null
+        var readingName = false
         var event = parser.eventType
         while (event != XmlPullParser.END_DOCUMENT) {
-            if (event == XmlPullParser.START_TAG) {
-                when (parser.name) {
-                    // در XMLTV تگ‌های channel قبل از programme می‌آیند؛ اگر تا اینجا کانالی نبود زودتر متوقف می‌شویم
+            when (event) {
+                XmlPullParser.START_TAG -> when (parser.name) {
+                    // در XMLTV تگ‌های channel قبل از programme می‌آیند؛ اینجا بلافاصله متوقف می‌شویم
                     "programme" -> return result
                     "channel" -> {
+                        if (result.size >= maxChannels) return result
                         id = parser.getAttributeValue(null, "id")?.trim()?.lowercase()
                         name = null
                     }
-                    "display-name" -> if (name == null) name = parser.nextText().trim()
+                    "display-name" -> if (id != null && name == null) {
+                        nameBuf.setLength(0)
+                        readingName = true
+                    }
                 }
-            } else if (event == XmlPullParser.END_TAG && parser.name == "channel") {
-                id?.takeIf { it.isNotEmpty() }?.let { result.add(it to (name?.takeIf { n -> n.isNotEmpty() } ?: it)) }
-                id = null
+                XmlPullParser.TEXT -> if (readingName) {
+                    val chunk = parser.text
+                    if (!chunk.isNullOrEmpty()) nameBuf.append(chunk)
+                }
+                XmlPullParser.END_TAG -> when (parser.name) {
+                    "display-name" -> if (readingName) {
+                        val trimmed = nameBuf.toString().trim()
+                        if (trimmed.isNotEmpty()) name = trimmed
+                        readingName = false
+                    }
+                    "channel" -> {
+                        readingName = false
+                        id?.takeIf { it.isNotEmpty() }?.let {
+                            result.add(it to (name ?: it))
+                            if (result.size >= maxChannels) return result
+                        }
+                        id = null
+                    }
+                }
             }
             event = parser.next()
         }
@@ -67,7 +92,10 @@ object XmltvParser {
         var sawChannels = false
 
         var curChannelId: String? = null
-        val curNames = ArrayList<String>()
+        // لیست قابل‌استفاده مجدد برای نام‌های نرمال‌شدهٔ کانال تا لیست موقت اضافه ساخته نشود
+        val curNorms = ArrayList<String>(4)
+        val minStop = nowMs - PAST_MS
+        val maxStart = nowMs + FUTURE_MS
 
         var inProgramme = false
         var pKeep = false
@@ -91,7 +119,7 @@ object XmltvParser {
                     "channel" -> {
                         sawChannels = true
                         curChannelId = parser.getAttributeValue(null, "id")?.trim()?.lowercase()
-                        curNames.clear()
+                        curNorms.clear()
                     }
                     "display-name" -> if (curChannelId != null) {
                         nameBuf.setLength(0)
@@ -102,14 +130,14 @@ object XmltvParser {
                         pChannel = parser.getAttributeValue(null, "channel")?.trim()?.lowercase().orEmpty()
                         pTitle = ""
                         pDesc = ""
+                        val existing = if (pChannel.isNotEmpty()) programs[pChannel] else null
                         pKeep = pChannel.isNotEmpty() &&
+                            (existing == null || existing.size < MAX_PER_CHANNEL) &&
                             (pChannel in keep || (!sawChannels && pChannel in wantedIds))
                         if (pKeep) {
                             pStart = parseXmltvTime(parser.getAttributeValue(null, "start"))
                             pStop = parseXmltvTime(parser.getAttributeValue(null, "stop"))
-                            if (pStart <= 0L || pStop <= pStart ||
-                                pStop < nowMs - PAST_MS || pStart > nowMs + FUTURE_MS
-                            ) {
+                            if (pStart <= 0L || pStop <= pStart || pStop < minStop || pStart > maxStart) {
                                 pKeep = false
                             }
                         }
@@ -137,7 +165,10 @@ object XmltvParser {
                     when (parser.name) {
                         "display-name" -> if (textTarget == 1) {
                             val dn = nameBuf.toString().trim()
-                            if (dn.isNotEmpty()) curNames.add(dn)
+                            if (dn.isNotEmpty()) {
+                                val norm = normalizeChannelName(dn)
+                                if (norm.isNotEmpty()) curNorms.add(norm)
+                            }
                             textTarget = 0
                         }
                         "title" -> if (textTarget == 2) {
@@ -145,7 +176,6 @@ object XmltvParser {
                             textTarget = 0
                         }
                         "desc" -> if (textTarget == 3) {
-                            // بدون بریدن توضیحات به ۲۴۰ کاراکتر
                             pDesc = descBuf.toString().trim()
                             textTarget = 0
                         }
@@ -153,12 +183,19 @@ object XmltvParser {
                             textTarget = 0
                             val id = curChannelId
                             if (!id.isNullOrEmpty()) {
-                                val norms = curNames.map { normalizeChannelName(it) }
-                                val byId = id in wantedIds
-                                val byName = norms.any { it in wantedNames }
-                                if (byId || byName) {
+                                var matched = id in wantedIds
+                                if (!matched) {
+                                    for (i in 0 until curNorms.size) {
+                                        if (curNorms[i] in wantedNames) {
+                                            matched = true
+                                            break
+                                        }
+                                    }
+                                }
+                                if (matched) {
                                     keep.add(id)
-                                    for (n in norms) {
+                                    for (i in 0 until curNorms.size) {
+                                        val n = curNorms[i]
                                         if (n in wantedNames) nameToId.putIfAbsent(n, id)
                                     }
                                 }
@@ -168,7 +205,7 @@ object XmltvParser {
                         "programme" -> {
                             textTarget = 0
                             if (pKeep && pTitle.isNotEmpty()) {
-                                val list = programs.getOrPut(pChannel) { ArrayList() }
+                                val list = programs.getOrPut(pChannel) { ArrayList(16) }
                                 if (list.size < MAX_PER_CHANNEL) {
                                     list.add(EpgProgram(pStart, pStop, pTitle, pDesc))
                                 }

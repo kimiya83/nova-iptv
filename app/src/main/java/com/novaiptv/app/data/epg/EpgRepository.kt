@@ -15,14 +15,20 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import android.util.JsonReader
+import android.util.JsonWriter
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import org.json.JSONArray
-import org.json.JSONObject
 import java.io.BufferedInputStream
+import java.io.BufferedReader
+import java.io.BufferedWriter
 import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.io.InputStreamReader
+import java.io.OutputStreamWriter
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
@@ -116,16 +122,19 @@ class EpgRepository(context: Context) {
 
     /**
      * اگر هنوز لود نشده، پلی‌لیست/کلید عوض شده یا منقضی شده، بارگذاری می‌کند.
+     * محاسبهٔ کلید و بررسی کش روی Dispatchers.IO انجام می‌شود تا UI بلاک نشود.
      */
     suspend fun ensureLoaded(playlist: Playlist, channels: List<Channel>) {
-        val sourceKey = buildSourceKey(playlist, channels)
-        val s = Shared.state.value
-        if (s is EpgState.Loading) return
-        if (s is EpgState.Ready && Shared.lastKey == sourceKey) {
-            val data = s.data
-            if (System.currentTimeMillis() - data.loadedAt < TTL_MS) return
+        if (Shared.state.value is EpgState.Loading) return
+        val needsLoad = withContext(Dispatchers.IO) {
+            val sourceKey = buildSourceKey(playlist, channels)
+            val s = Shared.state.value
+            !(s is EpgState.Ready && Shared.lastKey == sourceKey &&
+                System.currentTimeMillis() - s.data.loadedAt < TTL_MS)
         }
-        load(playlist, channels, force = false)
+        if (needsLoad) {
+            load(playlist, channels, force = false)
+        }
     }
 
     suspend fun load(playlist: Playlist, channels: List<Channel>, force: Boolean = false) {
@@ -188,17 +197,21 @@ class EpgRepository(context: Context) {
         val cacheFile = File(appContext.cacheDir, "epg_${playlist.id}.json")
 
         if (!force) {
+            // ابتدا کش حافظه بررسی می‌شود تا هنگام بازگشت به صفحه Guide دیسک یا شبکه درگیر نشود
+            val inMemory = Shared.current
+            if (inMemory != null && Shared.lastKey == sourceKey &&
+                System.currentTimeMillis() - inMemory.loadedAt < TTL_MS
+            ) {
+                if (Shared.state.value !is EpgState.Ready) {
+                    Shared.state.value = EpgState.Ready(inMemory)
+                }
+                return
+            }
             val cached = readCache(cacheFile, sourceKey)
             if (cached != null) {
                 Shared.current = cached
                 Shared.lastKey = sourceKey
                 Shared.state.value = EpgState.Ready(cached)
-                return
-            }
-            val inMemory = Shared.current
-            if (inMemory != null && System.currentTimeMillis() - inMemory.loadedAt < TTL_MS &&
-                Shared.state.value is EpgState.Ready && Shared.lastKey == sourceKey
-            ) {
                 return
             }
         }
@@ -373,42 +386,71 @@ class EpgRepository(context: Context) {
         return if (b0 == 0x1f && b1 == 0x8b) GZIPInputStream(input, 64 * 1024) else input
     }
 
-    // ---------- کش روی دیسک ----------
+    // ---------- کش جریانی روی دیسک ----------
 
     private fun readCache(file: File, sourceKey: String): EpgData? {
         if (!file.exists()) return null
         return try {
-            val root = JSONObject(file.readText(Charsets.UTF_8))
-            if (root.optString("key") != sourceKey) return null
-            val loadedAt = root.optLong("loadedAt", 0L)
-            if (System.currentTimeMillis() - loadedAt > TTL_MS) return null
+            JsonReader(BufferedReader(InputStreamReader(FileInputStream(file), Charsets.UTF_8), 32 * 1024)).use { reader ->
+                var fileKey: String? = null
+                var loadedAt = 0L
+                val programs = HashMap<String, List<EpgProgram>>()
+                val names = HashMap<String, String>()
 
-            val programs = HashMap<String, List<EpgProgram>>()
-            val pObj = root.getJSONObject("programs")
-            val keys = pObj.keys()
-            while (keys.hasNext()) {
-                val id = keys.next()
-                val arr = pObj.getJSONArray(id)
-                val list = ArrayList<EpgProgram>(arr.length())
-                for (i in 0 until arr.length()) {
-                    val a = arr.getJSONArray(i)
-                    list.add(EpgProgram(a.getLong(0), a.getLong(1), a.getString(2), a.optString(3)))
+                reader.beginObject()
+                while (reader.hasNext()) {
+                    when (reader.nextName()) {
+                        "key" -> {
+                            fileKey = reader.nextString()
+                            // خروج زودهنگام در صورت عدم تطابق کلید بدون خواندن ادامهٔ فایل
+                            if (fileKey != sourceKey) return null
+                        }
+                        "loadedAt" -> {
+                            loadedAt = reader.nextLong()
+                            // خروج زودهنگام در صورت انقضای TTL کش
+                            if (System.currentTimeMillis() - loadedAt >= TTL_MS) return null
+                        }
+                        "programs" -> {
+                            reader.beginObject()
+                            while (reader.hasNext()) {
+                                val id = reader.nextName()
+                                val list = ArrayList<EpgProgram>()
+                                reader.beginArray()
+                                while (reader.hasNext()) {
+                                    reader.beginArray()
+                                    val start = reader.nextLong()
+                                    val stop = reader.nextLong()
+                                    val title = reader.nextString()
+                                    val desc = if (reader.hasNext()) reader.nextString() else ""
+                                    while (reader.hasNext()) reader.skipValue()
+                                    reader.endArray()
+                                    list.add(EpgProgram(start, stop, title, desc))
+                                }
+                                reader.endArray()
+                                programs[id] = list
+                            }
+                            reader.endObject()
+                        }
+                        "names" -> {
+                            reader.beginObject()
+                            while (reader.hasNext()) {
+                                names[reader.nextName()] = reader.nextString()
+                            }
+                            reader.endObject()
+                        }
+                        else -> reader.skipValue()
+                    }
                 }
-                programs[id] = list
-            }
-            val names = HashMap<String, String>()
-            val nObj = root.optJSONObject("names")
-            if (nObj != null) {
-                val nk = nObj.keys()
-                while (nk.hasNext()) {
-                    val k = nk.next()
-                    names[k] = nObj.getString(k)
+                reader.endObject()
+
+                if (fileKey != sourceKey || System.currentTimeMillis() - loadedAt >= TTL_MS) {
+                    return null
                 }
+                Shared.lastKey = sourceKey
+                EpgData(programs, names, loadedAt)
             }
-            Shared.lastKey = sourceKey
-            EpgData(programs, names, loadedAt)
         } catch (e: OutOfMemoryError) {
-            // کش بسیار بزرگ یا خراب است؛ نادیده گرفته می‌شود تا از شبکه دریافت شود
+            // کش بسیار بزرگ یا خراب است؛ نادیده گرفته می‌شود تا برنامه کرش نکند
             null
         } catch (e: Exception) {
             null
@@ -418,22 +460,34 @@ class EpgRepository(context: Context) {
     private fun writeCache(file: File, sourceKey: String, data: EpgData) {
         val temp = File(file.parentFile, file.name + ".tmp")
         try {
-            val programs = JSONObject()
-            for ((id, list) in data.programs) {
-                val arr = JSONArray()
-                for (p in list) {
-                    arr.put(JSONArray().put(p.start).put(p.stop).put(p.title).put(p.desc))
+            // نوشتن جریانی با JsonWriter تا کل کش به‌صورت یک رشته در حافظه ساخته نشود
+            JsonWriter(BufferedWriter(OutputStreamWriter(FileOutputStream(temp), Charsets.UTF_8), 32 * 1024)).use { writer ->
+                writer.beginObject()
+                // نوشتن key و loadedAt در ابتدای فایل برای خروج سریع در readCache
+                writer.name("key").value(sourceKey)
+                writer.name("loadedAt").value(data.loadedAt)
+                writer.name("programs").beginObject()
+                for ((id, list) in data.programs) {
+                    writer.name(id).beginArray()
+                    for (p in list) {
+                        writer.beginArray()
+                            .value(p.start)
+                            .value(p.stop)
+                            .value(p.title)
+                            .value(p.desc)
+                            .endArray()
+                    }
+                    writer.endArray()
                 }
-                programs.put(id, arr)
+                writer.endObject()
+                writer.name("names").beginObject()
+                for ((k, v) in data.nameToId) {
+                    writer.name(k).value(v)
+                }
+                writer.endObject()
+                writer.endObject()
+                writer.flush()
             }
-            val names = JSONObject()
-            for ((k, v) in data.nameToId) names.put(k, v)
-            val root = JSONObject()
-                .put("key", sourceKey)
-                .put("loadedAt", data.loadedAt)
-                .put("programs", programs)
-                .put("names", names)
-            temp.writeText(root.toString(), Charsets.UTF_8)
             if (!temp.renameTo(file)) {
                 temp.copyTo(file, overwrite = true)
                 temp.delete()
