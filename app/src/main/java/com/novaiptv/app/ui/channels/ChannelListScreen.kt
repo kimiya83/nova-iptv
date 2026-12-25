@@ -467,6 +467,7 @@ fun ChannelListScreen(
                 val playlist = (uiState as? ChannelListUiState.Loaded)?.playlist ?: activePlaylist
                 if (playlist == null) emptyList() else epgRepo.listChannels(playlist)
             },
+            loadEpgError = { epgRepo.lastListError },
             onDismiss = { channelMenu = null }
         )
     }
@@ -795,6 +796,11 @@ fun ChannelListScreen(
                                                 .then(if (index == 0) Modifier.focusRequester(firstChannelFocus) else Modifier)
                                                 .then(if (index == resumeIndex) Modifier.focusRequester(resumeFocus) else Modifier)
 
+                                            // محاسبه برنامه فعلی/بعدی برای نمایش در ردیف کانال
+                                            val rowNowNext = remember(channel, epgState, nowMs, ChannelEpgPrefs.version) {
+                                                (epgState as? EpgState.Ready)?.data?.nowNext(channel, nowMs)
+                                                    ?: epgRepo.nowNext(channel, nowMs)
+                                            }
                                             NeonChannelRow(
                                                 numberText = LocaleFormatter.formatNumber(context, index + 1),
                                                 channel = channel,
@@ -833,7 +839,8 @@ fun ChannelListScreen(
                                                     }
                                                 },
                                                 onLeadingKey = goToCategories,
-                                                modifier = rowModifier
+                                                modifier = rowModifier,
+                                                nowNext = rowNowNext
                                             )
                                         }
                                     }

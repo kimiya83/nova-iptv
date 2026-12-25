@@ -50,6 +50,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -78,10 +79,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.novaiptv.app.R
 import com.novaiptv.app.data.Channel
 import com.novaiptv.app.data.ChannelErrorType
 import com.novaiptv.app.data.ChannelRepository
+import com.novaiptv.app.data.epg.ChannelEpgPrefs
+import com.novaiptv.app.data.epg.EpgFormat
+import com.novaiptv.app.data.epg.EpgRepository
+import com.novaiptv.app.data.epg.EpgState
+import com.novaiptv.app.data.epg.NowNext
 import com.novaiptv.app.data.playlist.Playlist
 import com.novaiptv.app.data.playlist.PlaylistRepository
 import com.novaiptv.app.data.user.UserDataRepository
@@ -149,7 +156,8 @@ fun SearchScreen(
     modifier: Modifier = Modifier,
     playlistRepository: PlaylistRepository? = null,
     channelRepository: ChannelRepository? = null,
-    userDataRepository: UserDataRepository? = null
+    userDataRepository: UserDataRepository? = null,
+    epgRepository: EpgRepository? = null
 ) {
     val context = LocalContext.current
     val playlistsRepo = playlistRepository ?: remember(context) {
@@ -161,12 +169,25 @@ fun SearchScreen(
     val userRepo = userDataRepository ?: remember(context) {
         UserDataRepository(context.applicationContext)
     }
+    val epgRepo = epgRepository ?: remember(context) {
+        EpgRepository(context.applicationContext)
+    }
     val coroutineScope = rememberCoroutineScope()
 
     val playlists by playlistsRepo.playlists.collectAsState()
     val activeId by playlistsRepo.activeId.collectAsState()
     val isLoaded by playlistsRepo.isLoaded.collectAsState()
     val favorites by userRepo.favorites.collectAsState()
+    val epgState by epgRepo.state.collectAsState()
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+    // به‌روزرسانی دوره‌ای ساعت برای نمایش درست برنامه در حال پخش/بعدی
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(30_000L)
+            nowMs = System.currentTimeMillis()
+        }
+    }
 
     val activePlaylist = remember(playlists, activeId) {
         playlists.firstOrNull { it.id == activeId } ?: playlists.firstOrNull()
@@ -242,6 +263,10 @@ fun SearchScreen(
                     playlistName = targetPlaylist.name,
                     channels = result.channels
                 )
+                // بارگذاری غیرمسدودکننده EPG برای نمایش برنامه فعلی/بعدی در نتایج جست‌وجو
+                coroutineScope.launch {
+                    epgRepo.ensureLoaded(targetPlaylist, result.channels)
+                }
             }
             is ChannelRepository.Result.Error -> {
                 indexedChannels = emptyList()
@@ -317,7 +342,13 @@ fun SearchScreen(
                 }
             }
         },
-        modifier = modifier
+        modifier = modifier,
+        epgState = epgState,
+        epgVersion = ChannelEpgPrefs.version,
+        nowMs = nowMs,
+        nowNextFor = { ch ->
+            (epgState as? EpgState.Ready)?.data?.nowNext(ch, nowMs) ?: epgRepo.nowNext(ch, nowMs)
+        }
     )
 }
 
@@ -333,7 +364,11 @@ fun SearchScreenContent(
     onRetryClick: () -> Unit,
     onChannelClick: (Channel) -> Unit,
     onToggleFavorite: (Channel) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    epgState: EpgState = EpgState.Idle,
+    epgVersion: Int = 0,
+    nowMs: Long = 0L,
+    nowNextFor: (Channel) -> NowNext = { NowNext(null, null) }
 ) {
     val context = LocalContext.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -655,13 +690,17 @@ fun SearchScreenContent(
                                         Modifier
                                     }
 
+                                    val rowNowNext = remember(channel, epgState, nowMs, epgVersion) {
+                                        nowNextFor(channel)
+                                    }
                                     SearchResultRow(
                                         channel = channel,
                                         isFavorite = isFav,
                                         onClick = { onChannelClick(channel) },
                                         onToggleFavorite = { onToggleFavorite(channel) },
                                         rowModifier = rowModifier,
-                                        starModifier = starModifier
+                                        starModifier = starModifier,
+                                        nowNext = rowNowNext
                                     )
                                 }
                             }
@@ -680,7 +719,8 @@ private fun SearchResultRow(
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit,
     rowModifier: Modifier = Modifier,
-    starModifier: Modifier = Modifier
+    starModifier: Modifier = Modifier,
+    nowNext: NowNext? = null
 ) {
     val rowInteractionSource = remember { MutableInteractionSource() }
     val isRowFocused by rowInteractionSource.collectIsFocusedAsState()
@@ -781,6 +821,29 @@ private fun SearchResultRow(
                         } else {
                             NovaTextSecondary
                         },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                // نمایش کوتاه برنامه در حال پخش یا بعدی از EPG
+                val rowContext = LocalContext.current
+                val epgLine = remember(nowNext, rowContext) {
+                    val cur = nowNext?.now
+                    val nxt = nowNext?.next
+                    when {
+                        cur != null -> "${cur.title} (${EpgFormat.range(rowContext, cur)})"
+                        nxt != null -> "${rowContext.getString(R.string.guide_next)}: ${nxt.title} (${EpgFormat.range(rowContext, nxt)})"
+                        else -> null
+                    }
+                }
+                if (epgLine != null) {
+                    Text(
+                        text = epgLine,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 12.sp,
+                            textDirection = TextDirection.Content
+                        ),
+                        color = if (isRowFocused) NeonCyanAccent else NovaTextSecondary.copy(alpha = 0.85f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )

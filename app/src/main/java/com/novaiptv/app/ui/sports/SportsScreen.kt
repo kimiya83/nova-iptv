@@ -60,6 +60,7 @@ import com.novaiptv.app.ui.components.NovaChoiceDialog
 import com.novaiptv.app.player.QualityPrefs
 import com.novaiptv.app.data.ChannelRepository
 import com.novaiptv.app.data.SportsFilter
+import com.novaiptv.app.data.epg.ChannelEpgPrefs
 import com.novaiptv.app.data.epg.EpgData
 import com.novaiptv.app.data.epg.EpgFormat
 import com.novaiptv.app.data.epg.EpgProgram
@@ -210,7 +211,7 @@ fun SportsScreen(
                 onClick = { tab = TAB_SCHEDULE }
             )
             TabChip(
-                text = "بازی‌های امروز",
+                text = stringResource(R.string.sports_tab_matches),
                 selected = tab == TAB_MATCHES,
                 onClick = { tab = TAB_MATCHES }
             )
@@ -249,7 +250,7 @@ private fun ChannelsTab(
         contentPadding = PaddingValues(vertical = 6.dp, horizontal = 4.dp),
         modifier = Modifier.fillMaxSize()
     ) {
-        itemsIndexed(channels, key = { i, _ -> i }) { index, channel ->
+        itemsIndexed(channels, key = { idx, ch -> "${ch.url}|${ch.name}|$idx" }) { index, channel ->
             val source = remember { MutableInteractionSource() }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -305,7 +306,8 @@ private fun MatchesTab(
         return
     }
     val context = LocalContext.current
-    val matches = remember(epgState.data, channels, now / 60_000L) {
+    val epgPrefsVersion = ChannelEpgPrefs.version
+    val matches = remember(epgState.data, channels, now / 60_000L, epgPrefsVersion) {
         MatchFinder.today(epgState.data, channels, now)
     }
     var opened by remember { mutableStateOf<Match?>(null) }
@@ -322,7 +324,7 @@ private fun MatchesTab(
     }
 
     if (matches.isEmpty()) {
-        Message("در EPG امروز بازی‌ای پیدا نشد.", isError = false)
+        Message(stringResource(R.string.sports_empty_matches), isError = false)
         return
     }
     LazyColumn(
@@ -330,7 +332,7 @@ private fun MatchesTab(
         contentPadding = PaddingValues(vertical = 6.dp, horizontal = 4.dp),
         modifier = Modifier.fillMaxSize()
     ) {
-        itemsIndexed(matches, key = { i, _ -> i }) { _, item ->
+        itemsIndexed(matches, key = { _, item -> "${item.program.start}|${item.program.stop}|${item.title}" }) { _, item ->
             val source = remember { MutableInteractionSource() }
             Column(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -353,9 +355,14 @@ private fun MatchesTab(
                     overflow = TextOverflow.Ellipsis
                 )
                 val time = EpgFormat.range(context, item.program)
-                val live = if (item.program.start <= now) "● زنده   " else ""
+                val liveBadge = stringResource(R.string.sports_live_badge)
+                val live = if (item.program.start <= now) "$liveBadge   " else ""
+                val countLabel = stringResource(
+                    R.string.sports_channels_count,
+                    LocaleFormatter.formatNumber(context, item.channels.size)
+                )
                 Text(
-                    text = "$live$time   •   ${item.channels.size} کانال",
+                    text = "$live$time   •   $countLabel",
                     color = if (item.program.start <= now) NovaCyanBright else NovaTextSecondary,
                     fontSize = 13.sp
                 )
@@ -374,7 +381,8 @@ private fun ScheduleTab(
     when (epgState) {
         is EpgState.Failed -> Message(epgState.message, isError = true)
         is EpgState.Ready -> {
-            val items = remember(epgState.data, channels, now / 60_000L) {
+            val epgPrefsVersion = ChannelEpgPrefs.version
+            val items = remember(epgState.data, channels, now / 60_000L, epgPrefsVersion) {
                 buildSchedule(epgState.data, channels, now)
             }
             if (items.isEmpty()) {
@@ -386,7 +394,10 @@ private fun ScheduleTab(
                 contentPadding = PaddingValues(vertical = 6.dp, horizontal = 4.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
-                itemsIndexed(items, key = { i, _ -> i }) { _, item ->
+                itemsIndexed(
+                    items,
+                    key = { _, item -> "${item.channel.url}|${item.program.start}|${item.program.stop}|${item.program.title}" }
+                ) { _, item ->
                     ScheduleRow(
                         item = item,
                         now = now,

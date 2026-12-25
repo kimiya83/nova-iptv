@@ -52,6 +52,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -64,6 +65,8 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.novaiptv.app.R
 import com.novaiptv.app.data.Channel
+import com.novaiptv.app.data.epg.EpgFormat
+import com.novaiptv.app.data.epg.NowNext
 import com.novaiptv.app.ui.components.longOkPress
 import com.novaiptv.app.ui.theme.NovaTextSecondary
 import java.util.Locale
@@ -169,8 +172,10 @@ internal fun NeonChannelRow(
     onToggleFavorite: () -> Unit,
     onLongPress: () -> Unit,
     onLeadingKey: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    nowNext: NowNext? = null
 ) {
+    val context = LocalContext.current
     val rowInteraction = remember { MutableInteractionSource() }
     val isRowFocused by rowInteraction.collectIsFocusedAsState()
     val highlighted = isRowFocused || isSelected
@@ -240,6 +245,26 @@ internal fun NeonChannelRow(
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1
+                )
+            }
+            // نمایش خلاصهٔ برنامه در حال پخش یا بعدی از EPG
+            val epgLine = remember(nowNext, context) {
+                val cur = nowNext?.now
+                val nxt = nowNext?.next
+                when {
+                    cur != null -> "${cur.title} (${EpgFormat.range(context, cur)})"
+                    nxt != null -> "${context.getString(R.string.guide_next)}: ${nxt.title} (${EpgFormat.range(context, nxt)})"
+                    else -> null
+                }
+            }
+            if (epgLine != null) {
+                Text(
+                    text = epgLine,
+                    color = if (highlighted) NeonCyanSoft else NovaTextSecondary.copy(alpha = 0.85f),
+                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }

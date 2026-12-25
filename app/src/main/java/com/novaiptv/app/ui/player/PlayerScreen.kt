@@ -29,9 +29,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -72,7 +74,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.C
 import com.novaiptv.app.R
+import com.novaiptv.app.data.epg.ChannelEpgPrefs
 import com.novaiptv.app.data.epg.EpgFormat
+import com.novaiptv.app.data.epg.EpgProgram
 import com.novaiptv.app.data.epg.NowNext
 import com.novaiptv.app.localization.LocaleFormatter
 import com.novaiptv.app.player.ExoCallbacks
@@ -132,6 +136,8 @@ fun PlayerScreen(
     onChannelChanged: (Int) -> Unit = {},
     epgLine: (Int) -> String = { "" },
     epgNowNext: (Int) -> NowNext? = { null },
+    epgPrograms: (Int) -> List<EpgProgram> = { emptyList() },
+    epgVersionKey: Any? = null,
     isFavorite: (Int) -> Boolean = { false },
     onToggleFavorite: (Int) -> Unit = {}
 ) {
@@ -587,12 +593,18 @@ fun PlayerScreen(
         }
     }
 
-    val currentNowNext = remember(channelIndex, nowMs) {
+    // بازمحاسبهٔ اطلاعات EPG با تغییر کانال، زمان، وضعیت EPG یا تنظیمات دستی
+    val epgPrefsVersion = ChannelEpgPrefs.version
+    val currentNowNext = remember(channelIndex, nowMs, epgVersionKey, epgPrefsVersion) {
         epgNowNext(channelIndex)
     }
-    val fallbackEpgLine = remember(channelIndex) {
+    val fallbackEpgLine = remember(channelIndex, epgVersionKey, epgPrefsVersion) {
         epgLine(channelIndex)
     }
+    val currentUpcomingPrograms = remember(channelIndex, nowMs, epgVersionKey, epgPrefsVersion) {
+        epgPrograms(channelIndex)
+    }
+    var selectedEpgProgram by remember { mutableStateOf<EpgProgram?>(null) }
     val favState = isFavorite(channelIndex)
     val brightness = rememberBrightnessState()
 
@@ -816,31 +828,75 @@ fun PlayerScreen(
 
     when (activeDialog) {
         PlayerDialog.EPG -> {
-            val nn = currentNowNext
-            val options = buildList {
-                if (nn?.now != null) {
-                    add(
-                        ChoiceOption(
-                            "${stringResource(R.string.guide_now)}: ${nn.now.title} (${EpgFormat.range(context, nn.now)})"
-                        ) {}
+            val detail = selectedEpgProgram
+            if (detail != null) {
+                AlertDialog(
+                    onDismissRequest = { selectedEpgProgram = null },
+                    title = { Text(detail.title) },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(EpgFormat.range(context, detail))
+                            Text(
+                                detail.desc.ifBlank {
+                                    stringResource(R.string.epg_no_description)
+                                }
+                            )
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { selectedEpgProgram = null }) {
+                            Text(stringResource(R.string.settings_back))
+                        }
+                    }
+                )
+            } else {
+                val nn = currentNowNext
+                val upcoming = currentUpcomingPrograms
+                val nowLabel = stringResource(R.string.guide_now)
+                val nextLabel = stringResource(R.string.guide_next)
+                val options = buildList {
+                    if (nn?.now != null) {
+                        add(
+                            ChoiceOption(
+                                "$nowLabel: ${nn.now.title} (${EpgFormat.range(context, nn.now)})"
+                            ) { selectedEpgProgram = nn.now }
+                        )
+                    }
+                    if (nn?.next != null) {
+                        add(
+                            ChoiceOption(
+                                "$nextLabel: ${nn.next.title} (${EpgFormat.range(context, nn.next)})"
+                            ) { selectedEpgProgram = nn.next }
+                        )
+                    }
+                    // برنامه‌های آیندهٔ بیشتر (به جز مواردی که بالا نمایش داده شدند)
+                    val shownKeys = setOfNotNull(
+                        nn?.now?.let { "${it.start}|${it.title}" },
+                        nn?.next?.let { "${it.start}|${it.title}" }
                     )
+                    val rest = upcoming.filter { "${it.start}|${it.title}" !in shownKeys }
+                    if (rest.isNotEmpty()) {
+                        rest.forEach { program ->
+                            add(
+                                ChoiceOption(
+                                    "${program.title} (${EpgFormat.range(context, program)})"
+                                ) { selectedEpgProgram = program }
+                            )
+                        }
+                    }
+                    if (isEmpty()) {
+                        add(ChoiceOption(context.getString(R.string.guide_no_program)) {})
+                    }
                 }
-                if (nn?.next != null) {
-                    add(
-                        ChoiceOption(
-                            "${stringResource(R.string.guide_next)}: ${nn.next.title} (${EpgFormat.range(context, nn.next)})"
-                        ) {}
-                    )
-                }
-                if (isEmpty()) {
-                    add(ChoiceOption(context.getString(R.string.guide_no_program)) {})
-                }
+                NovaChoiceDialog(
+                    title = channel?.title ?: stringResource(R.string.epg_dialog_title),
+                    options = options,
+                    onDismiss = {
+                        selectedEpgProgram = null
+                        activeDialog = null
+                    }
+                )
             }
-            NovaChoiceDialog(
-                title = channel?.title ?: if (isPersian) "راهنمای برنامه" else "EPG",
-                options = options,
-                onDismiss = { activeDialog = null }
-            )
         }
 
         PlayerDialog.AUDIO -> {

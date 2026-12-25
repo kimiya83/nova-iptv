@@ -15,6 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import com.novaiptv.app.R
 import com.novaiptv.app.data.Channel
 import com.novaiptv.app.data.ChannelEditsStore
 import com.novaiptv.app.data.epg.ChannelEpgPrefs
@@ -31,7 +32,14 @@ enum class ChannelAction(val title: String) {
     REMOVE_HISTORY("حذف از تاریخچه"),
     EXTERNAL("پخش در پلیر دیگر"),
     EPG_MATCH("تطبیق EPG"),
-    EPG_OFFSET("اختلاف ساعت EPG")
+    EPG_OFFSET("اختلاف ساعت EPG");
+
+    // برگرداندن عنوان محلی‌شده برای گزینه‌های EPG
+    fun displayTitle(context: Context): String = when (this) {
+        EPG_MATCH -> context.getString(R.string.epg_action_match)
+        EPG_OFFSET -> context.getString(R.string.epg_action_offset)
+        else -> title
+    }
 }
 
 /** ترتیب و نمایش گزینه‌های منوی فشار طولانی. */
@@ -74,6 +82,7 @@ fun ChannelLongPressMenu(
     onRemoveHistory: () -> Unit,
     onChanged: () -> Unit,
     loadEpgChannels: suspend () -> List<Pair<String, String>>,
+    loadEpgError: () -> String? = { null },
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -97,7 +106,7 @@ fun ChannelLongPressMenu(
                 .filter { it != ChannelAction.MOVE || canMove }
                 .filter { it != ChannelAction.REMOVE_HISTORY || inHistory }
                 .map { action ->
-                    ChoiceOption(action.title) {
+                    ChoiceOption(action.displayTitle(context)) {
                         when (action) {
                             ChannelAction.FAVORITE -> {
                                 onToggleFavorite()
@@ -178,6 +187,7 @@ fun ChannelLongPressMenu(
         Step.EPG_MATCH -> EpgMatchDialog(
             channel = channel,
             loadChannels = loadEpgChannels,
+            loadError = loadEpgError,
             onPicked = { id ->
                 ChannelEpgPrefs.setMatch(urls, id)
                 finish()

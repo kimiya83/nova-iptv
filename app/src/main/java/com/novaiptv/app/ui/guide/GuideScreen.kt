@@ -14,15 +14,20 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,12 +37,14 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -50,23 +57,38 @@ import coil.compose.AsyncImage
 import com.novaiptv.app.R
 import com.novaiptv.app.data.Channel
 import com.novaiptv.app.data.ChannelRepository
+import com.novaiptv.app.data.epg.ChannelEpgPrefs
 import com.novaiptv.app.data.epg.EpgData
 import com.novaiptv.app.data.epg.EpgFormat
+import com.novaiptv.app.data.epg.EpgProgram
 import com.novaiptv.app.data.epg.EpgRepository
 import com.novaiptv.app.data.epg.EpgState
+import com.novaiptv.app.data.epg.NowNext
 import com.novaiptv.app.data.playlist.Playlist
+import com.novaiptv.app.localization.LocaleFormatter
 import com.novaiptv.app.ui.components.NovaPillButton
 import com.novaiptv.app.ui.components.novaFocusSurface
 import com.novaiptv.app.ui.theme.NovaBackground
 import com.novaiptv.app.ui.theme.NovaBackgroundElevated
+import com.novaiptv.app.ui.theme.NovaBorderSubtle
 import com.novaiptv.app.ui.theme.NovaCyanBright
 import com.novaiptv.app.ui.theme.NovaError
 import com.novaiptv.app.ui.theme.NovaSurface
 import com.novaiptv.app.ui.theme.NovaTextPrimary
 import com.novaiptv.app.ui.theme.NovaTextSecondary
 import kotlinx.coroutines.delay
+import java.util.Calendar
 
-/** راهنمای تلویزیون: کانال‌هایی که برنامه دارند، با برنامهٔ «الان» و «بعدی». */
+private const val DAY_MS = 24L * 3600_000L
+
+private class GuideRowItem(
+    val key: String,
+    val channel: Channel,
+    val nowNext: NowNext,
+    val dayPrograms: List<EpgProgram>
+)
+
+/** راهنمای تلویزیون: کانال‌هایی که برنامه دارند، همراه با جست‌وجو، دسته‌بندی، انتخاب روز و توضیحات برنامه. */
 @Composable
 fun GuideScreen(
     playlist: Playlist,
@@ -75,22 +97,34 @@ fun GuideScreen(
     onBackClick: () -> Unit,
     onChannelClick: (List<Channel>, Int) -> Unit
 ) {
-    val context = LocalContext.current
     val epgState by epgRepository.state.collectAsState()
     var reload by remember { mutableIntStateOf(0) }
     var channels by remember { mutableStateOf<List<Channel>?>(null) }
+    var loadedPlaylistId by remember { mutableStateOf<String?>(null) }
     var channelError by remember { mutableStateOf<String?>(null) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var selectedCategory by rememberSaveable { mutableStateOf("") }
+    var selectedDayOffset by rememberSaveable { mutableIntStateOf(0) }
     val backFocus = remember { FocusRequester() }
 
+    // فقط در بار اول، تغییر پلی‌لیست یا درخواست Refresh مجدداً دریافت می‌شود
     LaunchedEffect(playlist.id, reload) {
-        channelError = null
         val force = reload > 0
+        if (!force && loadedPlaylistId == playlist.id && channels != null && epgState is EpgState.Ready) {
+            return@LaunchedEffect
+        }
+        channelError = null
         when (val r = channelRepository.fetchChannels(playlist, forceRefresh = force)) {
             is ChannelRepository.Result.Error -> channelError = r.message
             is ChannelRepository.Result.Success -> {
                 channels = r.channels
-                epgRepository.load(playlist, r.channels, force)
+                loadedPlaylistId = playlist.id
+                if (force) {
+                    epgRepository.load(playlist, r.channels, force = true)
+                } else {
+                    epgRepository.ensureLoaded(playlist, r.channels)
+                }
             }
         }
     }
@@ -103,10 +137,7 @@ fun GuideScreen(
     }
 
     LaunchedEffect(Unit) {
-        try {
-            backFocus.requestFocus()
-        } catch (e: Exception) {
-        }
+        runCatching { backFocus.requestFocus() }
     }
 
     Column(
@@ -152,7 +183,7 @@ fun GuideScreen(
                 onClick = { reload += 1 }
             )
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
 
         val err = channelError
         val list = channels
@@ -163,10 +194,16 @@ fun GuideScreen(
             }
             else -> when (val s = epgState) {
                 is EpgState.Failed -> Message(s.message, isError = true)
-                is EpgState.Ready -> GuideList(
+                is EpgState.Ready -> GuideContent(
                     data = s.data,
                     channels = list,
                     now = now,
+                    searchQuery = searchQuery,
+                    onSearchChange = { searchQuery = it },
+                    selectedCategory = selectedCategory,
+                    onCategoryChange = { selectedCategory = it },
+                    selectedDayOffset = selectedDayOffset,
+                    onDayChange = { selectedDayOffset = it },
                     onChannelClick = onChannelClick
                 )
                 else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -178,37 +215,217 @@ fun GuideScreen(
 }
 
 @Composable
-private fun GuideList(
+private fun GuideContent(
     data: EpgData,
     channels: List<Channel>,
     now: Long,
+    searchQuery: String,
+    onSearchChange: (String) -> Unit,
+    selectedCategory: String,
+    onCategoryChange: (String) -> Unit,
+    selectedDayOffset: Int,
+    onDayChange: (Int) -> Unit,
     onChannelClick: (List<Channel>, Int) -> Unit
 ) {
-    val rows = remember(data, channels) { channels.filter { data.forChannel(it) != null } }
-    if (rows.isEmpty()) {
-        Message(stringResource(R.string.guide_empty), isError = false)
-        return
+    val context = LocalContext.current
+    val epgPrefsVersion = ChannelEpgPrefs.version
+
+    // شروع روز انتخاب‌شده بر اساس منطقه زمانی دستگاه
+    val dayStartMs = remember(now / 60_000L, selectedDayOffset) {
+        Calendar.getInstance().apply {
+            timeInMillis = now
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+            add(Calendar.DAY_OF_YEAR, selectedDayOffset)
+        }.timeInMillis
     }
-    LazyColumn(
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(vertical = 6.dp, horizontal = 4.dp),
-        modifier = Modifier.fillMaxSize()
-    ) {
-        itemsIndexed(rows, key = { i, _ -> i }) { index, channel ->
-            GuideRow(
-                channel = channel,
-                nowNext = data.nowNext(channel, now),
-                now = now,
-                onClick = { onChannelClick(rows, index) }
-            )
+    val dayEndMs = dayStartMs + DAY_MS
+
+    // کانال‌های دارای EPG (واکنش به تغییرات تطبیق دستی و اختلاف ساعت)
+    val epgChannels = remember(data, channels, epgPrefsVersion) {
+        channels.filter { data.forChannel(it) != null }
+    }
+
+    val categories = remember(epgChannels) {
+        epgChannels.map { it.group.trim() }.filter { it.isNotEmpty() }.distinct().sorted()
+    }
+
+    // روزهای موجود در بازهٔ داده‌های EPG (حداقل امروز)
+    val availableDays = remember(data, epgChannels, now / 60_000L, epgPrefsVersion) {
+        val todayStart = Calendar.getInstance().apply {
+            timeInMillis = now
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val offsets = sortedSetOf(0)
+        for (ch in epgChannels) {
+            for (p in data.forChannel(ch).orEmpty()) {
+                if (p.stop <= todayStart) continue
+                val diffDays = ((p.start - todayStart) / DAY_MS).toInt()
+                if (diffDays in 0..6) offsets.add(diffDays)
+            }
+        }
+        offsets.toList()
+    }
+
+    // ردیف‌های فیلترشده با کلید یکتای هر کانال
+    val rowItems = remember(epgChannels, data, searchQuery, selectedCategory, selectedDayOffset, dayStartMs, now / 60_000L, epgPrefsVersion) {
+        val q = searchQuery.trim().lowercase()
+        val seen = HashMap<String, Int>()
+        epgChannels.mapNotNull { channel ->
+            if (selectedCategory.isNotEmpty() && channel.group.trim() != selectedCategory) {
+                return@mapNotNull null
+            }
+            val programs = data.forChannel(channel).orEmpty()
+            val dayPrograms = programs.filter { it.stop > dayStartMs && it.start < dayEndMs }
+            if (selectedDayOffset > 0 && dayPrograms.isEmpty()) {
+                return@mapNotNull null
+            }
+            if (q.isNotEmpty()) {
+                val matchChannel = channel.name.lowercase().contains(q) || channel.group.lowercase().contains(q)
+                val matchProgram = dayPrograms.any {
+                    it.title.lowercase().contains(q) || it.desc.lowercase().contains(q)
+                }
+                if (!matchChannel && !matchProgram) return@mapNotNull null
+            }
+            val baseKey = "${channel.url}|${channel.tvgId}|${channel.name}"
+            val occ = seen.getOrDefault(baseKey, 0)
+            seen[baseKey] = occ + 1
+            val uniqueKey = if (occ == 0) baseKey else "$baseKey#$occ"
+            val nn = if (selectedDayOffset == 0) {
+                data.nowNext(channel, now)
+            } else {
+                NowNext(dayPrograms.firstOrNull(), dayPrograms.getOrNull(1))
+            }
+            GuideRowItem(uniqueKey, channel, nn, dayPrograms)
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // فیلد جست‌وجوی کانال یا برنامه
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = onSearchChange,
+            singleLine = true,
+            leadingIcon = {
+                androidx.compose.material3.Icon(
+                    imageVector = Icons.Outlined.Search,
+                    contentDescription = null,
+                    tint = NovaTextSecondary
+                )
+            },
+            placeholder = {
+                Text(
+                    text = stringResource(R.string.epg_search_hint),
+                    color = NovaTextSecondary,
+                    fontSize = 14.sp
+                )
+            },
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = NovaTextPrimary,
+                unfocusedTextColor = NovaTextPrimary,
+                focusedBorderColor = NovaCyanBright,
+                unfocusedBorderColor = NovaBorderSubtle,
+                focusedContainerColor = NovaSurface,
+                unfocusedContainerColor = NovaSurface,
+                cursorColor = NovaCyanBright
+            ),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        // انتخاب روز
+        if (availableDays.size > 1) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(availableDays, key = { "day_$it" }) { offset ->
+                    val label = when (offset) {
+                        0 -> stringResource(R.string.epg_day_today)
+                        1 -> stringResource(R.string.epg_day_tomorrow)
+                        else -> stringResource(R.string.epg_day_offset, LocaleFormatter.formatNumber(context, offset))
+                    }
+                    FilterChipItem(
+                        text = label,
+                        selected = selectedDayOffset == offset,
+                        onClick = { onDayChange(offset) }
+                    )
+                }
+            }
+        }
+
+        // فیلتر دسته‌بندی
+        if (categories.size > 1) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item(key = "cat_all") {
+                    FilterChipItem(
+                        text = stringResource(R.string.epg_all_categories),
+                        selected = selectedCategory.isEmpty(),
+                        onClick = { onCategoryChange("") }
+                    )
+                }
+                items(categories, key = { "cat_$it" }) { category ->
+                    FilterChipItem(
+                        text = category,
+                        selected = selectedCategory == category,
+                        onClick = { onCategoryChange(category) }
+                    )
+                }
+            }
+        }
+
+        if (rowItems.isEmpty()) {
+            Message(stringResource(R.string.guide_empty), isError = false)
+            return@Column
+        }
+
+        val shownChannels = remember(rowItems) { rowItems.map { it.channel } }
+        LazyColumn(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(vertical = 6.dp, horizontal = 4.dp),
+            modifier = Modifier.weight(1f).fillMaxWidth()
+        ) {
+            itemsIndexed(rowItems, key = { _, item -> item.key }) { index, item ->
+                GuideRow(
+                    channel = item.channel,
+                    nowNext = item.nowNext,
+                    isToday = selectedDayOffset == 0,
+                    now = now,
+                    onClick = { onChannelClick(shownChannels, index) }
+                )
+            }
         }
     }
 }
 
 @Composable
+private fun FilterChipItem(text: String, selected: Boolean, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    Text(
+        text = text,
+        color = if (selected) NovaCyanBright else NovaTextPrimary,
+        fontSize = 13.sp,
+        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+        maxLines = 1,
+        modifier = Modifier
+            .novaFocusSurface(
+                interactionSource = source,
+                shape = RoundedCornerShape(50),
+                unfocusedContainerColor = if (selected) NovaSurface else Color.Transparent,
+                unfocusedBorderColor = if (selected) NovaCyanBright else NovaBorderSubtle,
+                onClick = onClick
+            )
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+    )
+}
+
+@Composable
 private fun GuideRow(
     channel: Channel,
-    nowNext: com.novaiptv.app.data.epg.NowNext,
+    nowNext: NowNext,
+    isToday: Boolean,
     now: Long,
     onClick: () -> Unit
 ) {
@@ -245,6 +462,7 @@ private fun GuideRow(
                 Text(channel.name.take(1), color = NovaTextSecondary, fontSize = 20.sp)
             }
         }
+        // عرض انعطاف‌پذیر نام کانال برای سازگاری با صفحه‌های کوچک و بزرگ
         Text(
             text = channel.name,
             color = NovaTextPrimary,
@@ -252,21 +470,28 @@ private fun GuideRow(
             fontWeight = FontWeight.SemiBold,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.width(180.dp)
+            modifier = Modifier
+                .weight(0.28f)
+                .widthIn(min = 96.dp, max = 220.dp)
         )
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(
+            modifier = Modifier.weight(0.72f),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
             val cur = nowNext.now
             if (cur != null) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = stringResource(R.string.guide_now),
-                        color = NovaCyanBright,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    if (isToday) {
+                        Text(
+                            text = stringResource(R.string.guide_now),
+                            color = NovaCyanBright,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                     Text(
                         text = cur.title,
                         color = NovaTextPrimary,
@@ -281,14 +506,26 @@ private fun GuideRow(
                         fontSize = 13.sp
                     )
                 }
-                val total = (cur.stop - cur.start).coerceAtLeast(1L).toFloat()
-                val progress = ((now - cur.start).toFloat() / total).coerceIn(0f, 1f)
-                LinearProgressIndicator(
-                    progress = { progress },
-                    color = NovaCyanBright,
-                    trackColor = NovaBackgroundElevated,
-                    modifier = Modifier.fillMaxWidth().height(4.dp)
-                )
+                // نمایش توضیحات برنامه (desc) در صورت وجود
+                if (cur.desc.isNotBlank()) {
+                    Text(
+                        text = cur.desc,
+                        color = NovaTextSecondary,
+                        fontSize = 12.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (isToday) {
+                    val total = (cur.stop - cur.start).coerceAtLeast(1L).toFloat()
+                    val progress = ((now - cur.start).toFloat() / total).coerceIn(0f, 1f)
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        color = NovaCyanBright,
+                        trackColor = NovaBackgroundElevated,
+                        modifier = Modifier.fillMaxWidth().height(4.dp)
+                    )
+                }
             }
             val nxt = nowNext.next
             if (nxt != null) {

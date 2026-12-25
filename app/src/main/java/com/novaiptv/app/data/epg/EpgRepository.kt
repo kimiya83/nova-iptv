@@ -45,7 +45,14 @@ class EpgRepository(context: Context) {
     fun nowNext(channel: Channel, nowMs: Long = System.currentTimeMillis()): NowNext =
         Shared.current?.nowNext(channel, nowMs) ?: NowNext(null, null)
 
-    private companion object {
+    /** فهرست برنامهٔ فعلی و برنامه‌های آیندهٔ یک کانال برای نمایش در دیالوگ EPG پلیر. */
+    fun upcoming(channel: Channel, nowMs: Long = System.currentTimeMillis(), limit: Int = 20): List<EpgProgram> =
+        Shared.current?.forChannel(channel)
+            ?.filter { it.stop > nowMs }
+            ?.take(limit)
+            .orEmpty()
+
+    internal companion object {
         const val TTL_MS = 6L * 3600_000L
 
         val client: OkHttpClient by lazy {
@@ -53,6 +60,30 @@ class EpgRepository(context: Context) {
                 .connectTimeout(15, TimeUnit.SECONDS)
                 .readTimeout(90, TimeUnit.SECONDS)
                 .build()
+        }
+
+        // بررسی Content-Type برای رد پاسخ‌های JSON/HTML
+        internal fun isNonXmlContentType(contentType: String?): Boolean {
+            val ct = contentType?.lowercase().orEmpty()
+            return ct.contains("json") || ct.contains("html") || ct.contains("javascript")
+        }
+
+        // تشخیص شروع JSON با '{' یا '['
+        internal fun isJsonFirstByte(b: Int): Boolean =
+            b == '{'.code || b == '['.code
+
+        // هش یکتای لیست کانال‌ها بر اساس شناسه، نام و نشانی
+        internal fun computeChannelsHash(channels: List<Channel>): String {
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+            for (ch in channels) {
+                digest.update(ch.tvgId.trim().lowercase().toByteArray(Charsets.UTF_8))
+                digest.update(0.toByte())
+                digest.update(ch.name.toByteArray(Charsets.UTF_8))
+                digest.update(0.toByte())
+                digest.update(ch.url.toByteArray(Charsets.UTF_8))
+                digest.update(1.toByte())
+            }
+            return digest.digest().joinToString("") { "%02x".format(it) }.take(16)
         }
     }
 
@@ -74,16 +105,7 @@ class EpgRepository(context: Context) {
 
     /** کلید یکتای منبع EPG بر اساس پلی‌لیست، هش واقعی کانال‌ها و تطبیق‌های دستی. */
     private fun buildSourceKey(playlist: Playlist, channels: List<Channel>): String {
-        val digest = java.security.MessageDigest.getInstance("SHA-256")
-        for (ch in channels) {
-            digest.update(ch.tvgId.trim().lowercase().toByteArray(Charsets.UTF_8))
-            digest.update(0.toByte())
-            digest.update(ch.name.toByteArray(Charsets.UTF_8))
-            digest.update(0.toByte())
-            digest.update(ch.url.toByteArray(Charsets.UTF_8))
-            digest.update(1.toByte())
-        }
-        val channelsHash = digest.digest().joinToString("") { "%02x".format(it) }.take(16)
+        val channelsHash = computeChannelsHash(channels)
         val matchesHash = ChannelEpgPrefs.allMatches()
             .map { it.trim().lowercase() }
             .filter { it.isNotEmpty() }
@@ -321,8 +343,7 @@ class EpgRepository(context: Context) {
 
     /** بررسی Content-Type و بایت‌های ابتدایی تا پاسخ JSON/HTML اشتباهاً به XmltvParser داده نشود. */
     private fun prepareXmlStream(contentType: String?, raw: BufferedInputStream): InputStream {
-        val ct = contentType?.lowercase().orEmpty()
-        if (ct.contains("json") || ct.contains("html") || ct.contains("javascript")) {
+        if (isNonXmlContentType(contentType)) {
             throw org.xmlpull.v1.XmlPullParserException("قالب پاسخ XML نیست: $contentType")
         }
         val unwrapped = maybeGunzip(raw)
@@ -338,7 +359,7 @@ class EpgRepository(context: Context) {
             }
         }
         buffered.reset()
-        if (firstNonSpace == '{'.code || firstNonSpace == '['.code) {
+        if (isJsonFirstByte(firstNonSpace)) {
             throw org.xmlpull.v1.XmlPullParserException("پاسخ JSON به جای XMLTV دریافت شد")
         }
         return buffered

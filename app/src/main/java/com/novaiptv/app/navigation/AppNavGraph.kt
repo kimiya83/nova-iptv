@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -383,7 +384,8 @@ internal fun MainActivity.AppNavGraph(
                     )
                 },
                 playlistRepository = playlistRepository,
-                userDataRepository = userDataRepository
+                userDataRepository = userDataRepository,
+                epgRepository = epgRepository
             )
         }
         Screen.HISTORY -> {
@@ -517,6 +519,7 @@ internal fun MainActivity.AppNavGraph(
                         )
                     }
                 }
+                val currentEpgState by epgRepository.state.collectAsState()
                 PlayerScreen(
                     channels = playerChannels,
                     startIndex = playerStartIndex,
@@ -534,6 +537,11 @@ internal fun MainActivity.AppNavGraph(
                         val ch = queue.getOrNull(i)?.channel
                         if (ch != null) epgRepository.nowNext(ch) else null
                     },
+                    epgPrograms = { i ->
+                        val ch = queue.getOrNull(i)?.channel
+                        if (ch != null) epgRepository.upcoming(ch) else emptyList()
+                    },
+                    epgVersionKey = currentEpgState,
                     isFavorite = { i ->
                         val item = queue.getOrNull(i)
                         item != null && favorites.any {

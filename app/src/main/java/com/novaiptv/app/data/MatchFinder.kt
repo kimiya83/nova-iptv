@@ -18,14 +18,20 @@ object MatchFinder {
     private val dash = Regex("\\s+[-–—]\\s+")
 
     private val excluded = listOf(
-        "highlight", "replay", "review", "preview", "classic", "magazine", "news",
+        "highlight", "highlights", "replay", "review", "preview", "classic", "magazine", "news",
         "خلاصه", "تکرار", "بازپخش", "مرور", "اخبار"
+    )
+
+    // الگوی کلمهٔ کامل برای جلوگیری از حذف اشتباه نام تیم‌ها یا لیگ‌ها (مثل Newcastle در برابر news)
+    private val excludedRegex = Regex(
+        "(?<![\\p{L}\\p{N}])(?:" + excluded.joinToString("|") { Regex.escape(it) } + ")(?![\\p{L}\\p{N}])",
+        RegexOption.IGNORE_CASE
     )
 
     /** کلید بازی (دو تیم، بدون توجه به ترتیب) یا null اگر عنوان شبیه بازی نیست. */
     fun matchKey(title: String): String? {
         val lower = title.lowercase()
-        if (excluded.any { it in lower }) return null
+        if (excludedRegex.containsMatchIn(lower)) return null
         // «لیگ: تیم اول - تیم دوم (زنده)» ← بخشی که دو تیم در آن است
         val segment = lower.split(':', '|', '(', '[', '،', ',')
             .firstOrNull { strong.containsMatchIn(it) || dash.containsMatchIn(it) }

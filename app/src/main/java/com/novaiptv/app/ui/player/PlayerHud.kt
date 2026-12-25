@@ -390,7 +390,7 @@ internal fun PlayerHudOverlay(
 
                 HudActionItem(
                     icon = Icons.Outlined.Info,
-                    label = if (isPersian) "راهنما" else "EPG",
+                    label = stringResource(R.string.epg_hud_label),
                     iconTint = HudNeonCyan,
                     modifier = Modifier.focusRequester(epgFocusRequester),
                     onClick = onOpenEpg
