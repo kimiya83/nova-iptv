@@ -52,6 +52,9 @@ class EpgRepository(context: Context) {
     fun nowNext(channel: Channel, nowMs: Long = System.currentTimeMillis()): NowNext =
         Shared.current?.nowNext(channel, nowMs) ?: NowNext(null, null)
 
+    /** لوگوی کانال از EPG؛ اگر بارگذاری نشده یا لوگو نداشته باشد null است. */
+    fun logo(channel: Channel): String? = Shared.current?.logoFor(channel)
+
     /** فهرست برنامهٔ فعلی و برنامه‌های آیندهٔ یک کانال برای نمایش در دیالوگ EPG پلیر. */
     fun upcoming(channel: Channel, nowMs: Long = System.currentTimeMillis(), limit: Int = 20): List<EpgProgram> =
         Shared.current?.forChannel(channel)
