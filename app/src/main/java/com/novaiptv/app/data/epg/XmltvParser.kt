@@ -8,7 +8,8 @@ import java.io.InputStream
 
 class XmltvResult(
     val programs: Map<String, List<EpgProgram>>,
-    val nameToId: Map<String, String>
+    val nameToId: Map<String, String>,
+    val icons: Map<String, String> = emptyMap()
 )
 
 /**
@@ -90,6 +91,8 @@ object XmltvParser {
         val nameToId = HashMap<String, String>()
         val programs = HashMap<String, ArrayList<EpgProgram>>()
         var sawChannels = false
+        val icons = HashMap<String, String>()
+        var curIcon = ""
 
         var curChannelId: String? = null
         // لیست قابل‌استفاده مجدد برای نام‌های نرمال‌شدهٔ کانال تا لیست موقت اضافه ساخته نشود
@@ -120,6 +123,11 @@ object XmltvParser {
                         sawChannels = true
                         curChannelId = parser.getAttributeValue(null, "id")?.trim()?.lowercase()
                         curNorms.clear()
+                        curIcon = ""
+                    }
+                    "icon" -> if (curChannelId != null && curIcon.isEmpty()) {
+                        val src = parser.getAttributeValue(null, "src")?.trim().orEmpty()
+                        curIcon = if (src.startsWith("//")) "https:$src" else src
                     }
                     "display-name" -> if (curChannelId != null) {
                         nameBuf.setLength(0)
@@ -183,6 +191,8 @@ object XmltvParser {
                             textTarget = 0
                             val id = curChannelId
                             if (!id.isNullOrEmpty()) {
+                                val idNorm = normalizeChannelName(id)
+                                if (idNorm.isNotEmpty()) curNorms.add(idNorm)
                                 var matched = id in wantedIds
                                 if (!matched) {
                                     for (i in 0 until curNorms.size) {
@@ -194,6 +204,7 @@ object XmltvParser {
                                 }
                                 if (matched) {
                                     keep.add(id)
+                                    if (curIcon.startsWith("http", ignoreCase = true)) icons[id] = curIcon
                                     for (i in 0 until curNorms.size) {
                                         val n = curNorms[i]
                                         if (n in wantedNames) nameToId.putIfAbsent(n, id)
@@ -223,7 +234,7 @@ object XmltvParser {
 
         val sorted = HashMap<String, List<EpgProgram>>(programs.size)
         for ((id, list) in programs) sorted[id] = list.sortedBy { it.start }
-        return XmltvResult(sorted, nameToId)
+        return XmltvResult(sorted, nameToId, icons)
     }
 
     /** "20261220080000 +0330" → میلی‌ثانیه (UTC). بدون منطقهٔ زمانی یعنی UTC. */

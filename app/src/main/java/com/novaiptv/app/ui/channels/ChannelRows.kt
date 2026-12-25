@@ -1,5 +1,6 @@
 package com.novaiptv.app.ui.channels
 
+import com.novaiptv.app.ui.components.ChannelLogo
 import com.novaiptv.app.ui.theme.nova
 import androidx.compose.material3.Button
 import androidx.compose.foundation.focusable
@@ -62,7 +63,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import com.novaiptv.app.R
 import com.novaiptv.app.data.Channel
 import com.novaiptv.app.data.epg.EpgFormat
@@ -220,8 +220,7 @@ internal fun NeonChannelRow(
         )
 
         ChannelBadge(
-            name = channel.name,
-            logoUrl = channel.logo
+            channel = channel
         )
 
         Spacer(modifier = Modifier.width(14.dp))
@@ -316,7 +315,8 @@ internal fun NeonChannelRow(
 }
 
 @Composable
-private fun ChannelBadge(name: String, logoUrl: String) {
+private fun ChannelBadge(channel: Channel) {
+    val name = channel.name
     val bgColor = remember(name) {
         BadgeColors[abs(name.hashCode()) % BadgeColors.size]
     }
@@ -336,14 +336,7 @@ private fun ChannelBadge(name: String, logoUrl: String) {
             .background(bgColor),
         contentAlignment = Alignment.Center
     ) {
-        if (logoUrl.isNotBlank()) {
-            AsyncImage(
-                model = logoUrl,
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize()
-            )
-        } else {
+        ChannelLogo(channel) {
             Text(
                 text = initials,
                 color = Color.White,

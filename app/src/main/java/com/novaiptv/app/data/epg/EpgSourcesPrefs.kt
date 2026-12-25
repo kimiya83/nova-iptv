@@ -14,6 +14,33 @@ import org.json.JSONArray
 object EpgSourcesPrefs {
     private const val PREFS_NAME = "epg_sources"
     private const val KEY_URLS = "urls"
+    private const val KEY_PRESETS = "presets"
+
+    /** منابع آمادهٔ iptv-epg.org (کد کشور). */
+    val presets = listOf("ir", "tr", "uk", "de", "fr", "it", "es", "az", "am", "ae", "sa", "qa", "iq")
+
+    fun presetUrl(code: String): String = "https://iptv-epg.org/files/epg-$code.xml.gz"
+
+    fun enabledPresets(context: Context): Set<String> =
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getStringSet(KEY_PRESETS, null).orEmpty().toSet()
+
+    fun togglePreset(context: Context, code: String) {
+        val current = enabledPresets(context)
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putStringSet(KEY_PRESETS, if (code in current) current - code else current + code)
+            .apply()
+        version++
+    }
+
+    /** آدرس منابع آمادهٔ روشن، به ترتیب ثابت. */
+    fun presetUrls(context: Context): List<String> {
+        val enabled = enabledPresets(context)
+        return presets.filter { it in enabled }.map(::presetUrl)
+    }
 
     @Volatile
     private var cached: List<String>? = null

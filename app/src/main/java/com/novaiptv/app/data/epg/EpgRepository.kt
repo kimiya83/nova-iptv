@@ -52,6 +52,9 @@ class EpgRepository(context: Context) {
     fun nowNext(channel: Channel, nowMs: Long = System.currentTimeMillis()): NowNext =
         Shared.current?.nowNext(channel, nowMs) ?: NowNext(null, null)
 
+    /** لوگوی کانال از EPG؛ اگر بارگذاری نشده یا لوگو نداشته باشد null است. */
+    fun logo(channel: Channel): String? = Shared.current?.logoFor(channel)
+
     /** فهرست برنامهٔ فعلی و برنامه‌های آیندهٔ یک کانال برای نمایش در دیالوگ EPG پلیر. */
     fun upcoming(channel: Channel, nowMs: Long = System.currentTimeMillis(), limit: Int = 20): List<EpgProgram> =
         Shared.current?.forChannel(channel)
@@ -116,8 +119,9 @@ class EpgRepository(context: Context) {
             .filter { it.isNotEmpty() }
             .sorted()
             .hashCode()
-        val extraSourcesHash = EpgSourcesPrefs.getUrls(appContext).hashCode()
-        return "${playlist.id}|${playlist.epgUrl}|$extraSourcesHash|${playlist.resolvedUrl().hashCode()}|$channelsHash|$matchesHash"
+        val extraSourcesHash =
+            (EpgSourcesPrefs.getUrls(appContext) + EpgSourcesPrefs.presetUrls(appContext)).hashCode()
+        return "v2|${playlist.id}|${playlist.epgUrl}|$extraSourcesHash|${playlist.resolvedUrl().hashCode()}|$channelsHash|$matchesHash"
     }
 
     /** فهرست مرتب و یکتای منابع دستی (EPG پلی‌لیست + منابع چندگانهٔ تنظیمات). */
@@ -161,7 +165,9 @@ class EpgRepository(context: Context) {
 
     /** همهٔ کانال‌های فایل‌های EPG همراه با پیام خطای دقیق در صورت شکست. */
     suspend fun listChannelsWithError(playlist: Playlist): EpgChannelsResult = withContext(Dispatchers.IO) {
-        val urls = (customSources(playlist) + autoSources(playlist)).distinct()
+        val urls = (
+            customSources(playlist) + autoSources(playlist) + EpgSourcesPrefs.presetUrls(appContext)
+            ).distinct()
         var firstError: String? = null
         val merged = LinkedHashMap<String, String>()
         for (url in urls) {
@@ -241,6 +247,7 @@ class EpgRepository(context: Context) {
         val wantedNames = channels.asSequence()
             .flatMap { ch -> sequenceOf(ch.name) + ch.variants.asSequence().map { it.name } }
             .map { normalizeChannelName(it) }
+            .plus(channels.asSequence().map { normalizeChannelName(it.tvgId) })
             .filter { it.isNotEmpty() }
             .toHashSet()
         val now = System.currentTimeMillis()
@@ -248,6 +255,7 @@ class EpgRepository(context: Context) {
         var lastError: String? = null
         val mergedPrograms = HashMap<String, List<EpgProgram>>()
         val mergedNames = HashMap<String, String>()
+        val mergedIcons = HashMap<String, String>()
 
         // ادغام برنامه‌های همه منابع EPG به ترتیب اولویت (منبع بالاتر برندهٔ هر کانال است)
         suspend fun tryUrls(urls: List<String>, stopOnFirstSuccess: Boolean) {
@@ -255,6 +263,9 @@ class EpgRepository(context: Context) {
                 if (stopOnFirstSuccess && mergedPrograms.isNotEmpty()) return
                 try {
                     val r = download(url, wantedIds, wantedNames, now)
+                    for ((id, icon) in r.icons) {
+                        mergedIcons.putIfAbsent(id, icon)
+                    }
                     if (r.programs.isNotEmpty()) {
                         for ((id, list) in r.programs) {
                             mergedPrograms.putIfAbsent(id, list)
@@ -288,6 +299,8 @@ class EpgRepository(context: Context) {
         val manualUrls = customSources(playlist)
         if (manualUrls.isNotEmpty()) tryUrls(manualUrls, stopOnFirstSuccess = false)
         if (mergedPrograms.isEmpty()) tryUrls(autoSources(playlist), stopOnFirstSuccess = true)
+        // منابع آماده فقط کانال‌های بدون برنامه را پر می‌کنند و جای منبع سرویس‌دهنده را نمی‌گیرند
+        tryUrls(EpgSourcesPrefs.presetUrls(appContext), stopOnFirstSuccess = false)
 
         if (mergedPrograms.isEmpty()) {
             // پاک‌کردن دادهٔ قبلی تا ناهماهنگی بین state و nowNext ایجاد نشود
@@ -299,7 +312,7 @@ class EpgRepository(context: Context) {
             return
         }
 
-        val data = EpgData(mergedPrograms, mergedNames, now)
+        val data = EpgData(mergedPrograms, mergedNames, now, mergedIcons)
         Shared.current = data
         Shared.lastKey = sourceKey
         writeCache(cacheFile, sourceKey, data)
@@ -413,6 +426,7 @@ class EpgRepository(context: Context) {
                 var loadedAt = 0L
                 val programs = HashMap<String, List<EpgProgram>>()
                 val names = HashMap<String, String>()
+                val icons = HashMap<String, String>()
 
                 reader.beginObject()
                 while (reader.hasNext()) {
@@ -455,6 +469,13 @@ class EpgRepository(context: Context) {
                             }
                             reader.endObject()
                         }
+                        "icons" -> {
+                            reader.beginObject()
+                            while (reader.hasNext()) {
+                                icons[reader.nextName()] = reader.nextString()
+                            }
+                            reader.endObject()
+                        }
                         else -> reader.skipValue()
                     }
                 }
@@ -464,7 +485,7 @@ class EpgRepository(context: Context) {
                     return null
                 }
                 Shared.lastKey = sourceKey
-                EpgData(programs, names, loadedAt)
+                EpgData(programs, names, loadedAt, icons)
             }
         } catch (e: OutOfMemoryError) {
             // کش بسیار بزرگ یا خراب است؛ نادیده گرفته می‌شود تا برنامه کرش نکند
@@ -495,6 +516,11 @@ class EpgRepository(context: Context) {
                             .endArray()
                     }
                     writer.endArray()
+                }
+                writer.endObject()
+                writer.name("icons").beginObject()
+                for ((k, v) in data.icons) {
+                    writer.name(k).value(v)
                 }
                 writer.endObject()
                 writer.name("names").beginObject()

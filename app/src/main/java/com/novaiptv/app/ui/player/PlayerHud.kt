@@ -1,5 +1,7 @@
 package com.novaiptv.app.ui.player
 
+import com.novaiptv.app.data.Channel
+import com.novaiptv.app.ui.components.ChannelLogo
 import com.novaiptv.app.ui.theme.nova
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -62,7 +64,6 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import com.novaiptv.app.R
 import com.novaiptv.app.data.epg.EpgFormat
 import com.novaiptv.app.data.epg.NowNext
@@ -210,7 +211,8 @@ internal fun PlayerHudOverlay(
                 ) {
                     ChannelHudLogo(
                         title = channel.title,
-                        logoUrl = channel.logo
+                        logoUrl = channel.logo,
+                        streamUrl = channel.sources.firstOrNull()?.url.orEmpty()
                     )
 
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -445,7 +447,7 @@ internal fun PlayerHudOverlay(
 }
 
 @Composable
-private fun ChannelHudLogo(title: String, logoUrl: String) {
+private fun ChannelHudLogo(title: String, logoUrl: String, streamUrl: String) {
     val shape = RoundedCornerShape(12.dp)
     Box(
         modifier = Modifier
@@ -455,16 +457,11 @@ private fun ChannelHudLogo(title: String, logoUrl: String) {
             .border(1.dp, HudPillBorder, shape),
         contentAlignment = Alignment.Center
     ) {
-        if (logoUrl.isNotBlank()) {
-            AsyncImage(
-                model = logoUrl,
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
+        ChannelLogo(Channel(name = title, url = streamUrl, logo = logoUrl),
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(4.dp)
-            )
-        } else {
+            ) {
             val initials = title.trim().split(" ").filter { it.isNotBlank() }.let { parts ->
                 when {
                     parts.size >= 2 -> "${parts[0].first()}${parts[1].first()}".uppercase(Locale.US)

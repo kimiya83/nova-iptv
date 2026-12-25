@@ -154,4 +154,29 @@
         <item quantity="one">%1$s day left</item>
         <item quantity="other">%1$s days left</item>
     </plurals>
+    <string name="backup_title">Backup</string>
+    <string name="backup_hint">The file is locked with your password. Keep it: without it the backup cannot be restored.</string>
+    <string name="backup_password">Backup password</string>
+    <string name="backup_create">Create backup</string>
+    <string name="backup_restore">Restore from file (replaces current data)</string>
+    <string name="backup_wait">Please wait…</string>
+    <string name="backup_saved">Backup saved.</string>
+    <string name="backup_saved_path">Saved: %1$s</string>
+    <string name="backup_restored">Restored. The app is restarting…</string>
+    <string name="backup_password_short">The password must be at least 6 characters.</string>
+    <string name="backup_none_found">No backup was found in Download.</string>
+    <string name="backup_choose">Choose a backup:</string>
+    <string name="backup_permission_denied">Storage permission was not granted.</string>
+    <string name="backup_all_files_explain">To find backup files, allow access to all files.</string>
+    <string name="backup_open_settings">Open settings</string>
+    <string name="backup_after_permission">After allowing access, come back and press Restore again.</string>
+    <string name="backup_no_settings">This device has no screen for this permission.</string>
+    <string name="backup_error_create_file">Could not create the file.</string>
+    <string name="backup_error_write_file">Could not write the file.</string>
+    <string name="backup_error_read_file">Could not read the file.</string>
+    <string name="backup_error_version">This backup version is not supported.</string>
+    <string name="backup_error_not_backup">This is not a NovaIptv backup file.</string>
+    <string name="backup_error_password">Wrong password or damaged file.</string>
+    <string name="backup_error_generic">Error: %1$s</string>
+    <string name="epg_presets_title">Ready-made sources (tap to turn on or off)</string>
 </resources>
