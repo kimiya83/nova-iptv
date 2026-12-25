@@ -181,6 +181,9 @@ fun ChannelListScreen(
     var uiState by remember { mutableStateOf<ChannelListUiState>(ChannelListUiState.Loading) }
     var reloadTrigger by remember { mutableIntStateOf(0) }
     var forceRefresh by remember { mutableStateOf(false) }
+    // کلید لیستی که الان روی صفحه است، و شمارندهٔ تغییر محتوای آن
+    var loadedSourceKey by remember { mutableStateOf<String?>(null) }
+    var contentVersion by remember { mutableIntStateOf(0) }
     var selectedGroup by rememberSaveable { mutableStateOf(ListMemory.group) }
     var groupMenu by remember { mutableStateOf<String?>(null) }
     var engineMenuGroup by remember { mutableStateOf<String?>(null) }
@@ -242,6 +245,7 @@ fun ChannelListScreen(
             editsStore.update(editPlaylistId) { current ->
                 current.copy(groupOrder = order + current.groupOrder.filter { it !in order })
             }
+            (uiState as? ChannelListUiState.Loaded)?.let { uiState = it.copy(groups = order.toList()) }
             reloadTrigger++
         }
 
@@ -252,6 +256,7 @@ fun ChannelListScreen(
             editsStore.update(editPlaylistId) { current ->
                 current.copy(groupOrder = order + current.groupOrder.filter { it !in order })
             }
+            (uiState as? ChannelListUiState.Loaded)?.let { uiState = it.copy(groups = order.toList()) }
             reloadTrigger++
         }
 
@@ -264,6 +269,12 @@ fun ChannelListScreen(
                 ChoiceOption("پنهان کردن دسته") {
                     editsStore.update(editPlaylistId) { it.copy(hiddenGroups = it.hiddenGroups + menuGroup) }
                     if (selectedGroup == menuGroup) selectedGroup = GROUP_ALL
+                    (uiState as? ChannelListUiState.Loaded)?.let { loaded ->
+                        uiState = loaded.copy(
+                            channels = loaded.channels.filterNot { it.group == menuGroup },
+                            groups = loaded.groups - menuGroup
+                        )
+                    }
                     reloadTrigger++
                 }
             )
@@ -337,9 +348,14 @@ fun ChannelListScreen(
             return@LaunchedEffect
         }
 
-        uiState = ChannelListUiState.Loading
         val shouldRefresh = forceRefresh
         forceRefresh = false
+        // بعد از ویرایش (جابه‌جایی، پنهان کردن و …) لیست قبلی روی صفحه می‌ماند.
+        // «در حال بارگذاری» فقط برای لیست تازه یا به‌روزرسانی دستی است.
+        val keepCurrent = !shouldRefresh &&
+            uiState is ChannelListUiState.Loaded &&
+            loadedSourceKey == activePlaylistSourceKey
+        if (!keepCurrent) uiState = ChannelListUiState.Loading
 
         when (val result = channelsRepo.fetchChannels(targetPlaylist, forceRefresh = shouldRefresh)) {
             is ChannelRepository.Result.Success -> {
@@ -364,6 +380,8 @@ fun ChannelListScreen(
                     channels = shownChannels,
                     groups = groups
                 )
+                loadedSourceKey = activePlaylistSourceKey
+                contentVersion++
                 coroutineScope.launch {
                     epgRepo.load(targetPlaylist, result.channels, force = shouldRefresh)
                 }
@@ -378,7 +396,7 @@ fun ChannelListScreen(
         }
     }
 
-    val filteredChannels: List<Channel> = remember(uiState, selectedGroup, activeFavoriteUrls) {
+    val filteredChannels: List<Channel> = remember(uiState, contentVersion, selectedGroup, activeFavoriteUrls) {
         val loaded = uiState as? ChannelListUiState.Loaded
         when {
             loaded == null -> emptyList()
@@ -415,6 +433,16 @@ fun ChannelListScreen(
                     it.copy(channelOrder = it.channelOrder + (selectedGroup to urls))
                 }
                 focusedChannelIndex = list.indexOfFirst { it.url == menuChannel.url }.coerceAtLeast(0)
+                // ترتیب جدید همین حالا در جای خودش نشان داده می‌شود
+                (uiState as? ChannelListUiState.Loaded)?.let { loaded ->
+                    val slots = loaded.channels.indices.filter { loaded.channels[it].group == selectedGroup }
+                    if (slots.size == list.size) {
+                        val reordered = loaded.channels.toMutableList()
+                        slots.forEachIndexed { i, slot -> reordered[slot] = list[i] }
+                        uiState = loaded.copy(channels = reordered)
+                    }
+                }
+                contentVersion++
                 reloadTrigger++
             },
             onToggleFavorite = {
