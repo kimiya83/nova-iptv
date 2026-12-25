@@ -9,10 +9,12 @@ import androidx.compose.runtime.setValue
 import com.novaiptv.app.MainActivity
 import com.novaiptv.app.R
 import com.novaiptv.app.data.Channel
+import com.novaiptv.app.data.ChannelRepository
 import com.novaiptv.app.data.ChannelEditsStore
 import com.novaiptv.app.data.epg.EpgFormat
 import com.novaiptv.app.data.playlist.PlaylistType
 import com.novaiptv.app.player.PlaySource
+import com.novaiptv.app.player.PlayerBackend
 import com.novaiptv.app.player.PlayerPrefs
 import com.novaiptv.app.player.VlcEngine
 import com.novaiptv.app.ui.addplaylist.AddPlaylistScreen
