@@ -1,6 +1,8 @@
 package com.novaiptv.app
 
 import android.os.Bundle
+import android.os.SystemClock
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -54,6 +56,23 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 class MainActivity : AppCompatActivity() {
+
+    private var lastExitPress = 0L
+
+    /** خروج با دو بار زدن پشت سر هم، بدون پنجرهٔ تأیید. */
+    internal fun requestExit() {
+        val now = SystemClock.elapsedRealtime()
+        if (lastExitPress != 0L && now - lastExitPress < 2000L) {
+            finish()
+        } else {
+            lastExitPress = now
+            Toast.makeText(
+                applicationContext,
+                "برای خروج دوباره بزنید  Press again to exit",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -134,18 +153,7 @@ class MainActivity : AppCompatActivity() {
                 )
             }
 
-            var askExit by remember { mutableStateOf(false) }
-            BackHandler(enabled = currentScreen == Screen.HOME) { askExit = true }
-            if (askExit) {
-                NovaChoiceDialog(
-                    title = "خارج می‌شوید؟  Exit?",
-                    options = listOf(
-                        ChoiceOption("ماندن  Stay") { askExit = false },
-                        ChoiceOption("خروج  Exit") { finish() }
-                    ),
-                    onDismiss = { askExit = false }
-                )
-            }
+            BackHandler(enabled = currentScreen == Screen.HOME) { requestExit() }
 
             BackHandler(enabled = currentScreen != Screen.HOME) {
                 currentScreen = when (currentScreen) {
