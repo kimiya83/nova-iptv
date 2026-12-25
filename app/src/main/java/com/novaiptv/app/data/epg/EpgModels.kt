@@ -15,25 +15,8 @@ data class NowNext(val now: EpgProgram?, val next: EpgProgram?)
 class EpgData(
     val programs: Map<String, List<EpgProgram>>,
     val nameToId: Map<String, String>,
-    val loadedAt: Long,
-    /** شناسهٔ کانال در EPG ← آدرس لوگو. */
-    val icons: Map<String, String> = emptyMap()
+    val loadedAt: Long
 ) {
-    /** لوگوی EPG کانال؛ حتی اگر برای آن برنامه‌ای در بازهٔ فعلی نباشد. */
-    fun logoFor(channel: Channel): String? {
-        if (icons.isEmpty()) return null
-        val manual = (listOf(channel.url) + channel.variants.map { it.url }).firstNotNullOfOrNull {
-            ChannelEpgPrefs.match(it)?.trim()?.lowercase()?.takeIf { id -> id.isNotEmpty() }
-        }
-        if (manual != null) return icons[manual]
-        val tvgId = channel.tvgId.trim().lowercase()
-        icons[tvgId]?.let { return it }
-        val keys = sequenceOf(tvgId, channel.name) + channel.variants.asSequence().map { it.name }
-        return keys.map { normalizeChannelName(it) }
-            .filter { it.isNotEmpty() }
-            .firstNotNullOfOrNull { key -> nameToId[key]?.let { icons[it] } }
-    }
-
     // کش محدود برای جلوگیری از محاسبهٔ تکراری تطبیق خودکار در حلقه‌های کانال‌ها
     private val autoMatchCache = java.util.concurrent.ConcurrentHashMap<String, String>()
     private val normalizedProgramKeys: List<Pair<String, String>> by lazy {
@@ -178,11 +161,6 @@ sealed interface EpgState {
 private const val MAX_AUTO_MATCH_CACHE = 10_000
 private const val MAX_NORMALIZE_CACHE = 20_000
 private const val NO_MATCH_SENTINEL = "\u0000"
-private const val CODES =
-    "IRN|IR|PER|FA|UK|USA|US|CA|FR|DE|IT|ES|TR|ARB|AR|AF|PT|NL|PL|RU|IN|PK|AE|SA|QA|EG|IQ|AZ|AM|KU|EN|SE|NO|DK|FI|BE|CH|AT|GR|RO|BG|AL|BR|MX|AU"
-private val COUNTRY_PREFIX = Regex(
-    """^\s*(?:[\[(]\s*(?:$CODES)\s*[\])]|\|\s*(?:$CODES)\s*\||(?:$CODES)(?:\s*[|:]|\s+[-–]\s))\s*"""
-)
 private val normalizeCache = java.util.concurrent.ConcurrentHashMap<String, String>()
 
 /**
@@ -190,15 +168,8 @@ private val normalizeCache = java.util.concurrent.ConcurrentHashMap<String, Stri
  */
 fun normalizeChannelName(name: String): String {
     normalizeCache[name]?.let { return it }
-    // پیشوند کشور مثل «IR: » یا «UK| » حذف می‌شود
-    val bare = COUNTRY_PREFIX.replaceFirst(name, "")
-        .takeIf { rest -> rest.any { it.isLetterOrDigit() } } ?: name
-    var s = bare.lowercase()
+    var s = name.lowercase()
         .replace('&', 'n')
-        .replace('ي', 'ی')
-        .replace('ك', 'ک')
-        .map { if (it.isDigit()) Character.digit(it, 10).digitToChar() else it }
-        .joinToString("")
         .filter { it.isLetterOrDigit() }
     if (s.isNotEmpty()) {
         for (suffix in listOf(

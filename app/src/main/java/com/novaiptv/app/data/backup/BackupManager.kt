@@ -1,7 +1,6 @@
 package com.novaiptv.app.data.backup
 
 import android.content.Context
-import com.novaiptv.app.R
 import com.novaiptv.app.data.ChannelVariant
 import com.novaiptv.app.data.playlist.Playlist
 import com.novaiptv.app.data.playlist.PlaylistRepository
@@ -89,7 +88,7 @@ object BackupManager {
     suspend fun restore(context: Context, data: ByteArray, password: String) {
         val app = context.applicationContext
         val root = JSONObject(String(decrypt(data, password)))
-        if (root.getInt("version") != 1) throw BackupException(R.string.backup_error_version)
+        require(root.getInt("version") == 1) { "نسخهٔ فایل پشتیبان پشتیبانی نمی‌شود" }
 
         val array = root.getJSONArray("playlists")
         val playlists = (0 until array.length()).map { i ->
@@ -205,8 +204,8 @@ object BackupManager {
 
     private fun decrypt(data: ByteArray, password: String): ByteArray {
         val header = MAGIC.size + SALT + IV
-        if (data.size <= header || !data.copyOfRange(0, MAGIC.size).contentEquals(MAGIC)) {
-            throw BackupException(R.string.backup_error_not_backup)
+        require(data.size > header && data.copyOfRange(0, MAGIC.size).contentEquals(MAGIC)) {
+            "این فایل پشتیبان NovaIptv نیست"
         }
         val salt = data.copyOfRange(MAGIC.size, MAGIC.size + SALT)
         val iv = data.copyOfRange(MAGIC.size + SALT, header)
@@ -214,7 +213,7 @@ object BackupManager {
             cipher(Cipher.DECRYPT_MODE, password, salt, iv)
                 .doFinal(data.copyOfRange(header, data.size))
         } catch (e: javax.crypto.AEADBadTagException) {
-            throw BackupException(R.string.backup_error_password)
+            throw IllegalArgumentException("رمز اشتباه است یا فایل خراب شده")
         }
     }
 }
