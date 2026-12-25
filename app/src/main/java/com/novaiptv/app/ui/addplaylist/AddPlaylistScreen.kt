@@ -1,6 +1,5 @@
 package com.novaiptv.app.ui.addplaylist
 
-import com.novaiptv.app.ui.theme.nova
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -53,7 +52,6 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -72,12 +70,14 @@ import com.novaiptv.app.R
 import com.novaiptv.app.data.playlist.Playlist
 import com.novaiptv.app.data.playlist.PlaylistType
 import com.novaiptv.app.ui.components.NovaPillButton
+import com.novaiptv.app.ui.components.TvActionButton
 import com.novaiptv.app.ui.theme.NovaBackground
 import com.novaiptv.app.ui.theme.NovaBackgroundElevated
 import com.novaiptv.app.ui.theme.NovaError
 import com.novaiptv.app.ui.theme.NovaIptvTheme
 import com.novaiptv.app.ui.theme.NovaTextPrimary
 import com.novaiptv.app.ui.theme.NovaTextSecondary
+import com.novaiptv.app.ui.theme.nova
 import java.util.UUID
 
 private val NeonCyanAccent get() = nova(0xFF00D2EC)
@@ -515,7 +515,7 @@ fun AddPlaylistScreen(
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                                    PlaylistActionButton(
+                                    TvActionButton(
                         text = stringResource(R.string.action_save),
                         isPrimary = true,
                         onClick = ::handleSave,
@@ -527,7 +527,7 @@ fun AddPlaylistScreen(
                             }
                     )
 
-                    PlaylistActionButton(
+                    TvActionButton(
                         text = stringResource(R.string.action_cancel),
                         isPrimary = false,
                         onClick = onBackClick,
@@ -733,73 +733,6 @@ private fun PlaylistInputField(
     }
 }
 
-@Composable
-private fun PlaylistActionButton(
-    text: String,
-    isPrimary: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isFocused by interactionSource.collectIsFocusedAsState()
-    val shape = RoundedCornerShape(50)
-
-    val scale by animateFloatAsState(
-        targetValue = if (isFocused) 1.04f else 1f,
-        label = "playlist_action_scale"
-    )
-    val borderColor by animateColorAsState(
-        targetValue = when {
-            isFocused -> NeonCyanAccent
-            isPrimary -> NeonCyanAccent.copy(alpha = 0.65f)
-            else -> NovaTextSecondary.copy(alpha = 0.35f)
-        },
-        label = "playlist_action_border"
-    )
-    val containerColor by animateColorAsState(
-        targetValue = when {
-            isPrimary && isFocused -> NeonCyanAccent.copy(alpha = 0.28f)
-            isPrimary -> NeonCyanAccent.copy(alpha = 0.16f)
-            isFocused -> NovaBackgroundElevated
-            else -> NovaBackgroundElevated.copy(alpha = 0.55f)
-        },
-        label = "playlist_action_container"
-    )
-
-    Box(
-        modifier = modifier
-            .scale(scale)
-            .shadow(
-                elevation = if (isFocused) 14.dp else 0.dp,
-                shape = shape,
-                ambientColor = NeonCyanAccent,
-                spotColor = NeonCyanAccent
-            )
-            .clip(shape)
-            .background(color = containerColor, shape = shape)
-            .border(
-                width = if (isFocused) 2.5.dp else 1.5.dp,
-                color = borderColor,
-                shape = shape
-            )
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                role = Role.Button,
-                onClick = onClick
-            )
-            .padding(horizontal = 28.dp, vertical = 12.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.titleMedium.copy(
-                fontWeight = FontWeight.SemiBold
-            ),
-            color = if (isPrimary && isFocused) NeonCyanAccent else NovaTextPrimary
-        )
-    }
-}
 
 private fun validateRequired(value: String): ValidationError? {
     return if (value.trim().isEmpty()) ValidationError.EMPTY_FIELD else null
