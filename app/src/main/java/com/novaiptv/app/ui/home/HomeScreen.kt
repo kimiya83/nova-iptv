@@ -1,16 +1,11 @@
 package com.novaiptv.app.ui.home
 
-import com.novaiptv.app.ui.theme.nova
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -60,8 +55,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -70,23 +63,22 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.novaiptv.app.R
 import com.novaiptv.app.localization.LocaleFormatter
+import com.novaiptv.app.ui.components.FocusableCard
 import com.novaiptv.app.ui.components.NovaIconButton
 import com.novaiptv.app.ui.components.NovaPillButton
-import com.novaiptv.app.ui.components.NovaTile
 import com.novaiptv.app.ui.theme.NovaBackground
 import com.novaiptv.app.ui.theme.NovaBackgroundElevated
 import com.novaiptv.app.ui.theme.NovaSuccess
 import com.novaiptv.app.ui.theme.NovaTextPrimary
 import com.novaiptv.app.ui.theme.NovaTextSecondary
-import kotlinx.coroutines.delay
+import com.novaiptv.app.ui.theme.nova
 import java.util.Calendar
+import kotlinx.coroutines.delay
 
 // Temporary demo account/network values until account & playlist backend is connected.
 private const val DemoExpiryMillis = 1799366400000L // 18 Dey 1405 / 08 Jan 2027
@@ -401,7 +393,7 @@ fun HomeScreen(
                             .height(rowCenterSpacing),
                         contentAlignment = Alignment.Center
                     ) {
-                        FocusableNovaTile(
+                        FocusableCard(
                             icon = Icons.Outlined.LiveTv,
                             label = stringResource(R.string.tile_live_stream),
                             onClick = onLiveClick,
@@ -427,7 +419,7 @@ fun HomeScreen(
                             .height(rowCenterSpacing),
                         contentAlignment = Alignment.Center
                     ) {
-                        FocusableNovaTile(
+                        FocusableCard(
                             icon = Icons.Outlined.EmojiEvents,
                             label = stringResource(R.string.tile_sports),
                             onClick = onSportClick,
@@ -454,7 +446,7 @@ fun HomeScreen(
                             .height(rowCenterSpacing),
                         contentAlignment = Alignment.Center
                     ) {
-                        FocusableNovaTile(
+                        FocusableCard(
                             icon = Icons.Outlined.Movie,
                             label = stringResource(R.string.tile_movies_series),
                             onClick = onMoviesClick,
@@ -479,7 +471,7 @@ fun HomeScreen(
                             .height(rowCenterSpacing),
                         contentAlignment = Alignment.Center
                     ) {
-                        FocusableNovaTile(
+                        FocusableCard(
                             icon = Icons.AutoMirrored.Outlined.FormatListBulleted,
                             label = stringResource(R.string.tile_tv_guide),
                             onClick = onGuideClick,
@@ -593,63 +585,6 @@ fun HomeScreen(
             }
         }
     }
-}
-
-@Composable
-private fun FocusableNovaTile(
-    icon: ImageVector,
-    label: String,
-    onClick: () -> Unit,
-    focusRequester: FocusRequester,
-    upFocus: FocusRequester,
-    downFocus: FocusRequester,
-    leftFocus: FocusRequester,
-    rightFocus: FocusRequester,
-    iconSize: Dp,
-    boxWidth: Dp,
-    boxHeight: Dp,
-    cornerRadius: Dp,
-    iconLabelSpacing: Dp,
-    labelFontSize: TextUnit,
-    borderWidth: Dp,
-    glowSpread: Dp,
-    previewFocused: Boolean = false
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isFocused by interactionSource.collectIsFocusedAsState()
-    val tileScale by animateFloatAsState(
-        targetValue = if (isFocused || previewFocused) 1.05f else 1f,
-        animationSpec = tween(180),
-        label = "homeTileScale"
-    )
-
-    NovaTile(
-        icon = icon,
-        label = label,
-        onClick = onClick,
-        interactionSource = interactionSource,
-        iconSize = iconSize,
-        boxWidth = boxWidth,
-        boxHeight = boxHeight,
-        cornerRadius = cornerRadius,
-        iconLabelSpacing = iconLabelSpacing,
-        labelFontSize = labelFontSize,
-        borderWidth = borderWidth,
-        glowSpread = glowSpread,
-        previewFocused = previewFocused,
-        modifier = Modifier
-            .graphicsLayer {
-                scaleX = tileScale
-                scaleY = tileScale
-            }
-            .focusRequester(focusRequester)
-            .focusProperties {
-                up = upFocus
-                down = downFocus
-                left = leftFocus
-                right = rightFocus
-            }
-    )
 }
 
 @Composable
