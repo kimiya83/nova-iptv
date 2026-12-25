@@ -46,6 +46,19 @@
     <string name="epg_offset_title">EPG time offset</string>
     <string name="epg_offset_value">%1$s minutes (positive = programs later)</string>
     <string name="epg_search_hint">Search channel or program…</string>
+    <string name="epg_sources_add">Add</string>
+    <string name="epg_sources_added_count">Added %1$s EPG source(s)</string>
+    <string name="epg_sources_clear">Clear all</string>
+    <string name="epg_sources_count">%1$s custom EPG source(s)</string>
+    <string name="epg_sources_empty">No extra EPG sources added yet.</string>
+    <string name="epg_sources_hint">Enter one or more EPG URLs (separate with new line or comma)</string>
+    <string name="epg_sources_invalid">Enter a valid http or https EPG URL.</string>
+    <string name="epg_sources_move_up">Move up (higher priority)</string>
+    <string name="epg_sources_open_guide">Open TV Guide</string>
+    <string name="epg_sources_placeholder">https://example.com/epg.xml</string>
+    <string name="epg_sources_priority_note">Priority: playlist EPG → sources below (in order) → automatic playlist source. Programs from all sources are merged.</string>
+    <string name="epg_sources_remove">Remove</string>
+    <string name="epg_sources_title">EPG &amp; Guide</string>
     <string name="epg_upcoming_title">Upcoming programs</string>
     <string name="error_field_required">This field is required</string>
     <string name="error_http_code">Server error (%1$d)</string>

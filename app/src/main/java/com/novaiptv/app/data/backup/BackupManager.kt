@@ -28,7 +28,7 @@ object BackupManager {
     private const val ITERATIONS = 120_000
 
     private val PREFS = listOf(
-        "channel_menu", "appearance", "epg_match", "epg_offset",
+        "channel_menu", "appearance", "epg_match", "epg_offset", "epg_sources",
         "vod_progress", "remote_prefs", "nova_quality_prefs", "player_prefs", "playlist_refresh"
     )
 
@@ -142,6 +142,7 @@ object BackupManager {
             }
             editor.commit()
         }
+        com.novaiptv.app.data.epg.EpgSourcesPrefs.invalidateCache()
     }
 
     private fun isEditsFile(file: File): Boolean =

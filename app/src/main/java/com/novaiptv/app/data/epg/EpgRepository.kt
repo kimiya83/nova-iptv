@@ -109,7 +109,7 @@ class EpgRepository(context: Context) {
         data class Failed(val message: String) : EpgChannelsResult
     }
 
-    /** کلید یکتای منبع EPG بر اساس پلی‌لیست، هش واقعی کانال‌ها و تطبیق‌های دستی. */
+    /** کلید یکتای منبع EPG بر اساس پلی‌لیست، منابع اضافی تنظیمات، هش واقعی کانال‌ها و تطبیق‌های دستی. */
     private fun buildSourceKey(playlist: Playlist, channels: List<Channel>): String {
         val channelsHash = computeChannelsHash(channels)
         val matchesHash = ChannelEpgPrefs.allMatches()
@@ -117,7 +117,17 @@ class EpgRepository(context: Context) {
             .filter { it.isNotEmpty() }
             .sorted()
             .hashCode()
-        return "${playlist.id}|${playlist.epgUrl}|${playlist.resolvedUrl().hashCode()}|$channelsHash|$matchesHash"
+        val extraSourcesHash = EpgSourcesPrefs.getUrls(appContext).hashCode()
+        return "${playlist.id}|${playlist.epgUrl}|$extraSourcesHash|${playlist.resolvedUrl().hashCode()}|$channelsHash|$matchesHash"
+    }
+
+    /** فهرست مرتب و یکتای منابع دستی (EPG پلی‌لیست + منابع چندگانهٔ تنظیمات). */
+    private fun customSources(playlist: Playlist): List<String> {
+        val out = LinkedHashSet<String>()
+        val playlistEpg = playlist.epgUrl.trim()
+        if (playlistEpg.startsWith("http", ignoreCase = true)) out.add(playlistEpg)
+        out.addAll(EpgSourcesPrefs.getUrls(appContext))
+        return out.toList()
     }
 
     /**
@@ -150,12 +160,11 @@ class EpgRepository(context: Context) {
             is EpgChannelsResult.Failed -> emptyList()
         }
 
-    /** همهٔ کانال‌های فایل EPG همراه با پیام خطای دقیق در صورت شکست. */
+    /** همهٔ کانال‌های فایل‌های EPG همراه با پیام خطای دقیق در صورت شکست. */
     suspend fun listChannelsWithError(playlist: Playlist): EpgChannelsResult = withContext(Dispatchers.IO) {
-        val custom = playlist.epgUrl.trim()
-        val urls = (if (custom.startsWith("http", ignoreCase = true)) listOf(custom) else emptyList()) +
-            autoSources(playlist)
+        val urls = (customSources(playlist) + autoSources(playlist)).distinct()
         var firstError: String? = null
+        val merged = LinkedHashMap<String, String>()
         for (url in urls) {
             try {
                 val request = Request.Builder().url(url).header("User-Agent", NovaUserAgent.value).build()
@@ -166,8 +175,7 @@ class EpgRepository(context: Context) {
                     XmltvParser.listChannels(stream)
                 }
                 if (found.isNotEmpty()) {
-                    Shared.lastListError = null
-                    return@withContext EpgChannelsResult.Success(found)
+                    for ((id, name) in found) merged.putIfAbsent(id, name)
                 } else if (firstError == null) {
                     firstError = appContext.getString(R.string.epg_no_data)
                 }
@@ -186,6 +194,10 @@ class EpgRepository(context: Context) {
             } catch (e: OutOfMemoryError) {
                 if (firstError == null) firstError = appContext.getString(R.string.epg_invalid_format)
             }
+        }
+        if (merged.isNotEmpty()) {
+            Shared.lastListError = null
+            return@withContext EpgChannelsResult.Success(merged.entries.map { it.key to it.value })
         }
         val error = firstError ?: appContext.getString(R.string.epg_no_data)
         Shared.lastListError = error
@@ -235,15 +247,22 @@ class EpgRepository(context: Context) {
         val now = System.currentTimeMillis()
 
         var lastError: String? = null
-        var result: XmltvResult? = null
+        val mergedPrograms = HashMap<String, List<EpgProgram>>()
+        val mergedNames = HashMap<String, String>()
 
-        suspend fun tryUrls(urls: List<String>) {
+        // ادغام برنامه‌های همه منابع EPG به ترتیب اولویت (منبع بالاتر برندهٔ هر کانال است)
+        suspend fun tryUrls(urls: List<String>, stopOnFirstSuccess: Boolean) {
             for (url in urls) {
-                if (result != null) return
+                if (stopOnFirstSuccess && mergedPrograms.isNotEmpty()) return
                 try {
                     val r = download(url, wantedIds, wantedNames, now)
                     if (r.programs.isNotEmpty()) {
-                        result = r
+                        for ((id, list) in r.programs) {
+                            mergedPrograms.putIfAbsent(id, list)
+                        }
+                        for ((k, v) in r.nameToId) {
+                            mergedNames.putIfAbsent(k, v)
+                        }
                     } else if (lastError == null) {
                         // دانلود OK بود ولی هیچ کانالی match نشد
                         lastError = appContext.getString(R.string.epg_no_match)
@@ -267,12 +286,11 @@ class EpgRepository(context: Context) {
             }
         }
 
-        val custom = playlist.epgUrl.trim()
-        if (custom.startsWith("http", ignoreCase = true)) tryUrls(listOf(custom))
-        if (result == null) tryUrls(autoSources(playlist))
+        val manualUrls = customSources(playlist)
+        if (manualUrls.isNotEmpty()) tryUrls(manualUrls, stopOnFirstSuccess = false)
+        if (mergedPrograms.isEmpty()) tryUrls(autoSources(playlist), stopOnFirstSuccess = true)
 
-        val parsed = result
-        if (parsed == null) {
+        if (mergedPrograms.isEmpty()) {
             // پاک‌کردن دادهٔ قبلی تا ناهماهنگی بین state و nowNext ایجاد نشود
             Shared.current = null
             Shared.lastKey = ""
@@ -282,7 +300,7 @@ class EpgRepository(context: Context) {
             return
         }
 
-        val data = EpgData(parsed.programs, parsed.nameToId, now)
+        val data = EpgData(mergedPrograms, mergedNames, now)
         Shared.current = data
         Shared.lastKey = sourceKey
         writeCache(cacheFile, sourceKey, data)

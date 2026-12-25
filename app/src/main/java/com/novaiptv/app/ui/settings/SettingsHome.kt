@@ -129,7 +129,6 @@ fun SettingsHost(
         SettingsGridScreen(onTileClick = {
             when (it.id) {
                 "playlists" -> onOpenPlaylists()
-                "epg" -> onOpenGuide()
                 "sports" -> onOpenSports()
                 else -> { current = it }
             }
@@ -162,6 +161,9 @@ fun SettingsHost(
     } else if (tile.id == "performance") {
         BackHandler { current = null }
         PerformanceScreen()
+    } else if (tile.id == "epg") {
+        BackHandler { current = null }
+        EpgSettingsScreen(onOpenGuide = onOpenGuide)
     } else if (tile.id == "about") {
         BackHandler { current = null }
         AboutScreen()

@@ -46,6 +46,19 @@
     <string name="epg_offset_title">اختلاف ساعت EPG</string>
     <string name="epg_offset_value">%1$s دقیقه (مثبت = برنامه‌ها دیرتر)</string>
     <string name="epg_search_hint">جست‌وجوی کانال یا برنامه…</string>
+    <string name="epg_sources_add">افزودن</string>
+    <string name="epg_sources_added_count">%1$s منبع EPG اضافه شد</string>
+    <string name="epg_sources_clear">پاک کردن همه</string>
+    <string name="epg_sources_count">%1$s منبع EPG اضافی</string>
+    <string name="epg_sources_empty">هنوز منبع EPG اضافی وارد نشده است.</string>
+    <string name="epg_sources_hint">یک یا چند نشانی EPG وارد کنید (با خط جدید یا کاما جدا کنید)</string>
+    <string name="epg_sources_invalid">یک نشانی معتبر http یا https وارد کنید.</string>
+    <string name="epg_sources_move_up">بالا بردن (اولویت بیشتر)</string>
+    <string name="epg_sources_open_guide">باز کردن راهنما</string>
+    <string name="epg_sources_placeholder">https://example.com/epg.xml</string>
+    <string name="epg_sources_priority_note">اولویت: EPG لیست پخش ← منابع زیر (به ترتیب) ← منبع خودکار لیست پخش. برنامه‌های همه منابع با هم ادغام می‌شوند.</string>
+    <string name="epg_sources_remove">حذف</string>
+    <string name="epg_sources_title">راهنمای برنامه‌ها (EPG)</string>
     <string name="epg_upcoming_title">برنامه‌های آینده</string>
     <string name="error_field_required">این فیلد الزامی است</string>
     <string name="error_http_code">خطای سرور (%1$d)</string>
