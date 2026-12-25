@@ -2,9 +2,6 @@ package com.novaiptv.app.navigation
 
 import android.widget.Toast
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.MutableIntState
-import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -13,20 +10,9 @@ import com.novaiptv.app.MainActivity
 import com.novaiptv.app.R
 import com.novaiptv.app.data.Channel
 import com.novaiptv.app.data.ChannelEditsStore
-import com.novaiptv.app.data.ChannelRepository
 import com.novaiptv.app.data.epg.EpgFormat
-import com.novaiptv.app.data.epg.EpgRepository
-import com.novaiptv.app.data.playlist.Playlist
-import com.novaiptv.app.data.playlist.PlaylistRepository
 import com.novaiptv.app.data.playlist.PlaylistType
-import com.novaiptv.app.data.user.SavedChannel
-import com.novaiptv.app.data.user.UserDataRepository
-import com.novaiptv.app.data.xtream.VodPlayItem
-import com.novaiptv.app.data.xtream.VodProgressStore
-import com.novaiptv.app.data.xtream.VodRepository
-import com.novaiptv.app.localization.LanguageManager
 import com.novaiptv.app.player.PlaySource
-import com.novaiptv.app.player.PlayerBackend
 import com.novaiptv.app.player.PlayerPrefs
 import com.novaiptv.app.player.VlcEngine
 import com.novaiptv.app.ui.addplaylist.AddPlaylistScreen
@@ -44,59 +30,45 @@ import com.novaiptv.app.ui.settings.ChannelManagementScreen
 import com.novaiptv.app.ui.settings.SettingsHost
 import com.novaiptv.app.ui.settings.SettingsScreen
 import com.novaiptv.app.ui.sports.SportsScreen
-import com.novaiptv.app.ui.vod.VodNavState
 import com.novaiptv.app.ui.vod.VodScreen
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 @Composable
 internal fun MainActivity.AppNavGraph(
-    playlistRepository: PlaylistRepository,
-    userDataRepository: UserDataRepository,
-    channelRepository: ChannelRepository,
-    vodRepository: VodRepository,
-    epgRepository: EpgRepository,
-    vodProgressStore: VodProgressStore,
-    vodNavState: VodNavState,
-    languageManager: LanguageManager,
-    currentLanguage: String,
+    session: AppSession,
     coroutineScope: CoroutineScope,
-    playQueue: (Screen, List<QueueItem>, Int) -> Unit,
-    playlistsState: State<List<Playlist>>,
-    historyState: State<List<SavedChannel>>,
-    favoritesState: State<List<SavedChannel>>,
-    activePlaylistIdState: State<String?>,
-    currentScreenState: MutableState<Screen>,
-    addPlaylistReturnScreenState: MutableState<Screen>,
-    playerReturnScreenState: MutableState<Screen>,
-    editingPlaylistIdState: MutableState<String?>,
-    selectedChannelTitleState: MutableState<String>,
-    selectedChannelUrlState: MutableState<String>,
-    playerBackendState: MutableState<PlayerBackend>,
-    continueJobState: MutableState<Job?>,
-    playerQueueState: MutableState<List<QueueItem>>,
-    playerStartIndexState: MutableIntState,
-    vodItemsState: MutableState<List<VodPlayItem>>,
-    vodStartIndexState: MutableIntState
+    playQueue: (Screen, List<QueueItem>, Int) -> Unit
 ) {
-    val playlists by playlistsState
-    val history by historyState
-    val favorites by favoritesState
-    val activePlaylistId by activePlaylistIdState
-    var currentScreen by currentScreenState
-    var addPlaylistReturnScreen by addPlaylistReturnScreenState
-    var playerReturnScreen by playerReturnScreenState
-    var editingPlaylistId by editingPlaylistIdState
-    var selectedChannelTitle by selectedChannelTitleState
-    var selectedChannelUrl by selectedChannelUrlState
-    var playerBackend by playerBackendState
-    var continueJob by continueJobState
-    var playerQueue by playerQueueState
-    var playerStartIndex by playerStartIndexState
-    var vodItems by vodItemsState
-    var vodStartIndex by vodStartIndexState
+    // Unpack session so the rest of the graph stays readable without session. prefixes everywhere.
+    val playlistRepository = session.playlistRepository
+    val userDataRepository = session.userDataRepository
+    val channelRepository = session.channelRepository
+    val vodRepository = session.vodRepository
+    val epgRepository = session.epgRepository
+    val vodProgressStore = session.vodProgressStore
+    val vodNavState = session.vodNavState
+    val languageManager = session.languageManager
+    val currentLanguage = session.currentLanguage
+
+    val playlists by playlistRepository.playlists.collectAsState()
+    val history by userDataRepository.history.collectAsState()
+    val favorites by userDataRepository.favorites.collectAsState()
+    val activePlaylistId by playlistRepository.activeId.collectAsState()
+
+    var currentScreen by session.currentScreen
+    var addPlaylistReturnScreen by session.addPlaylistReturnScreen
+    var playerReturnScreen by session.playerReturnScreen
+    var editingPlaylistId by session.editingPlaylistId
+    var selectedChannelTitle by session.selectedChannelTitle
+    var selectedChannelUrl by session.selectedChannelUrl
+    var playerBackend by session.playerBackend
+    var continueJob by session.continueJob
+    var playerQueue by session.playerQueue
+    var playerStartIndex by session.playerStartIndex
+    var vodItems by session.vodItems
+    var vodStartIndex by session.vodStartIndex
 
     when (currentScreen) {
         Screen.HOME -> {
