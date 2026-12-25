@@ -154,29 +154,4 @@
         <item quantity="one">%1$s روز باقی‌مانده</item>
         <item quantity="other">%1$s روز باقی‌مانده</item>
     </plurals>
-    <string name="backup_title">پشتیبان‌گیری</string>
-    <string name="backup_hint">فایل با رمز شما قفل می‌شود. رمز را نگه دارید؛ بدون آن بازیابی ممکن نیست.</string>
-    <string name="backup_password">رمز پشتیبان</string>
-    <string name="backup_create">گرفتن پشتیبان</string>
-    <string name="backup_restore">بازیابی از فایل (جایگزین داده‌های فعلی)</string>
-    <string name="backup_wait">لطفاً صبر کنید…</string>
-    <string name="backup_saved">پشتیبان ذخیره شد.</string>
-    <string name="backup_saved_path">ذخیره شد: %1$s</string>
-    <string name="backup_restored">بازیابی شد. برنامه دوباره راه‌اندازی می‌شود…</string>
-    <string name="backup_password_short">رمز باید حداقل ۶ حرف باشد.</string>
-    <string name="backup_none_found">پشتیبانی در Download پیدا نشد.</string>
-    <string name="backup_choose">یک پشتیبان انتخاب کنید:</string>
-    <string name="backup_permission_denied">مجوز دسترسی به حافظه داده نشد.</string>
-    <string name="backup_all_files_explain">برای پیدا کردن فایل پشتیبان، دسترسی به همهٔ فایل‌ها لازم است.</string>
-    <string name="backup_open_settings">باز کردن تنظیمات</string>
-    <string name="backup_after_permission">بعد از دادن مجوز برگردید و دوباره بازیابی را بزنید.</string>
-    <string name="backup_no_settings">این دستگاه صفحهٔ این مجوز را ندارد.</string>
-    <string name="backup_error_create_file">ساخت فایل ممکن نشد.</string>
-    <string name="backup_error_write_file">نوشتن فایل ممکن نشد.</string>
-    <string name="backup_error_read_file">خواندن فایل ممکن نشد.</string>
-    <string name="backup_error_version">نسخهٔ فایل پشتیبان پشتیبانی نمی‌شود.</string>
-    <string name="backup_error_not_backup">این فایل پشتیبان NovaIptv نیست.</string>
-    <string name="backup_error_password">رمز اشتباه است یا فایل خراب شده.</string>
-    <string name="backup_error_generic">خطا: %1$s</string>
-    <string name="epg_presets_title">منابع آماده (برای روشن یا خاموش کردن بزنید)</string>
 </resources>
