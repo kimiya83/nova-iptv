@@ -1,5 +1,6 @@
 package com.novaiptv.app.ui.sports
 
+import androidx.lifecycle.viewmodel.compose.viewModel
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -50,11 +51,9 @@ import com.novaiptv.app.data.ChannelRepository
 import com.novaiptv.app.data.PlaylistEdits
 import com.novaiptv.app.data.SelectionPriority
 import com.novaiptv.app.data.SportsFilter
-import com.novaiptv.app.data.SportsProvidersPrefs
 import com.novaiptv.app.data.epg.EpgRepository
 import com.novaiptv.app.data.epg.EpgState
 import com.novaiptv.app.data.playlist.Playlist
-import com.novaiptv.app.data.sports.SportsDataRepository
 import com.novaiptv.app.data.sports.SportsMatch
 import com.novaiptv.app.data.user.UserDataRepository
 import com.novaiptv.app.localization.LocaleFormatter
@@ -128,10 +127,11 @@ fun SportsScreen(
     var rawSportsChannels by remember { mutableStateOf<List<Channel>?>(null) }
     var channelError by remember { mutableStateOf<String?>(null) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    val sportsDataRepository = remember(context) { SportsDataRepository(context) }
-    var onlineMatches by remember { mutableStateOf<List<SportsMatch>>(emptyList()) }
-    var onlineLoading by remember { mutableStateOf(false) }
-    var onlineError by remember { mutableStateOf<String?>(null) }
+    val onlineViewModel: SportsOnlineViewModel = viewModel()
+    val online by onlineViewModel.state.collectAsState()
+    val onlineMatches = online.matches
+    val onlineLoading = online.loading
+    val onlineError = online.error
     val backFocus = remember { FocusRequester() }
 
     LaunchedEffect(playlist.id, reload) {
@@ -171,22 +171,7 @@ fun SportsScreen(
             return@LaunchedEffect
         }
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            var force = reload > 0
-            while (true) {
-                onlineLoading = onlineMatches.isEmpty()
-                val collected = ArrayList<SportsMatch>()
-                var firstError: String? = null
-                for (sport in SportsProvidersPrefs.selectedSports(context)) {
-                    val result = sportsDataRepository.matches(sport, forceRefresh = force)
-                    result.onSuccess { collected.addAll(it) }
-                        .onFailure { if (firstError == null) firstError = it.message }
-                }
-                if (collected.isNotEmpty() || firstError == null) onlineMatches = collected
-                onlineError = if (onlineMatches.isEmpty()) firstError else null
-                onlineLoading = false
-                force = true
-                delay(SportsProvidersPrefs.refreshSeconds(context) * 1_000L)
-            }
+            onlineViewModel.keepFresh(forceFirst = reload > 0)
         }
     }
 
