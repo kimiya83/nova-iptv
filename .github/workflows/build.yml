@@ -52,6 +52,11 @@ jobs:
 
           echo "KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
 
+      - name: Run unit tests
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: gradle testReleaseUnitTest --stacktrace
+
       - name: Build Release APK
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
