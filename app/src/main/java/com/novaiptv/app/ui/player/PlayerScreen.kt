@@ -44,9 +44,12 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.os.ConfigurationCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.novaiptv.app.data.epg.ChannelEpgPrefs
 import com.novaiptv.app.data.epg.EpgProgram
 import com.novaiptv.app.data.epg.NowNext
+import com.novaiptv.app.data.remote.RemoteControlSettings
+import com.novaiptv.app.data.remote.RemoteControlSettingsRepository
 import com.novaiptv.app.player.ExoEngine
 import com.novaiptv.app.player.MultiQualityMode
 import com.novaiptv.app.player.PlayError
@@ -106,8 +109,12 @@ fun PlayerScreen(
     }
     val appLayoutDirection = LocalLayoutDirection.current
     val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
-    val sideKeyBack = remember { RemotePrefs.sideKeyBack(context) }
-    val zapStep = remember { if (RemotePrefs.reverseZap(context)) -1 else 1 }
+    val remoteRepo = remember(context) { RemoteControlSettingsRepository(context) }
+    val remoteSettings by remoteRepo.settingsFlow.collectAsStateWithLifecycle(
+        initialValue = RemoteControlSettings.Default
+    )
+    val sideKeyBack = remoteSettings.sideKeyBack
+    val zapStep = if (remoteSettings.reverseZap) -1 else 1
     val backSideKey = if (appLayoutDirection == LayoutDirection.Rtl) Key.DirectionRight else Key.DirectionLeft
 
     var channelIndex by remember {
@@ -192,7 +199,12 @@ fun PlayerScreen(
 
     fun changeChannel(step: Int) {
         if (channels.size < 2) return
-        val nextIndex = (channelIndex + step + channels.size) % channels.size
+        val nextIndex = if (remoteSettings.loopChannelList) {
+            (channelIndex + step + channels.size) % channels.size
+        } else {
+            (channelIndex + step).coerceIn(0, channels.lastIndex)
+        }
+        if (nextIndex == channelIndex) return
         channelIndex = nextIndex
         if (multiMode == MultiQualityMode.AUTO) qualityMode = QualityMode.AUTO
         sourceIndex = initialSourceIndex(context, channels.getOrNull(nextIndex), qualityMode)
@@ -454,6 +466,7 @@ fun PlayerScreen(
                     backSideKey = backSideKey,
                     backDispatcher = backDispatcher,
                     zapStep = zapStep,
+                    zapBehavior = remoteSettings.channelZapBehavior,
                     preferredBackendOrdinal = preferredBackend.ordinal,
                     onChangeChannel = ::changeChannel,
                     onChangeSource = ::changeSource,

@@ -6,6 +6,7 @@ import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
+import com.novaiptv.app.data.remote.ChannelZapBehavior
 import com.novaiptv.app.player.PlayerBackend
 
 /**
@@ -19,6 +20,7 @@ internal fun handlePlayerKeyEvent(
     backSideKey: Key,
     backDispatcher: OnBackPressedDispatcher?,
     zapStep: Int,
+    zapBehavior: ChannelZapBehavior = ChannelZapBehavior.INSTANT,
     preferredBackendOrdinal: Int,
     onChangeChannel: (Int) -> Unit,
     onChangeSource: (Int) -> Unit,
@@ -39,19 +41,37 @@ internal fun handlePlayerKeyEvent(
     if (!showInfo) {
         return when (e.key) {
             Key.DirectionUp, Key.ChannelUp -> {
-                onChangeChannel(zapStep)
-                true
+                when (zapBehavior) {
+                    ChannelZapBehavior.DISABLED -> true
+                    ChannelZapBehavior.PREVIEW -> {
+                        onPokeHud()
+                        true
+                    }
+                    ChannelZapBehavior.INSTANT -> {
+                        onChangeChannel(zapStep)
+                        true
+                    }
+                }
             }
             Key.DirectionDown, Key.ChannelDown -> {
-                onChangeChannel(-zapStep)
-                true
+                when (zapBehavior) {
+                    ChannelZapBehavior.DISABLED -> true
+                    ChannelZapBehavior.PREVIEW -> {
+                        onPokeHud()
+                        true
+                    }
+                    ChannelZapBehavior.INSTANT -> {
+                        onChangeChannel(-zapStep)
+                        true
+                    }
+                }
             }
             Key.MediaNext -> {
-                onChangeChannel(+1)
+                if (zapBehavior != ChannelZapBehavior.DISABLED) onChangeChannel(+1)
                 true
             }
             Key.MediaPrevious -> {
-                onChangeChannel(-1)
+                if (zapBehavior != ChannelZapBehavior.DISABLED) onChangeChannel(-1)
                 true
             }
             Key.DirectionRight -> {
@@ -73,12 +93,16 @@ internal fun handlePlayerKeyEvent(
 
     return when (e.key) {
         Key.ChannelUp, Key.DirectionUp -> {
-            onChangeChannel(+1)
-            true
+            if (zapBehavior == ChannelZapBehavior.DISABLED) true else {
+                onChangeChannel(+1)
+                true
+            }
         }
         Key.ChannelDown, Key.DirectionDown -> {
-            onChangeChannel(-1)
-            true
+            if (zapBehavior == ChannelZapBehavior.DISABLED) true else {
+                onChangeChannel(-1)
+                true
+            }
         }
         else -> false
     }

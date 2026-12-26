@@ -96,7 +96,7 @@ val settingsTiles: List<SettingsTile> = listOf(
     SettingsTile("playlists", "مدیریت لیست‌ها", "Playlist Management", Icons.AutoMirrored.Filled.PlaylistAdd, inSimpleMode = true),
     SettingsTile("network", "اشتراک و شبکه", "Account & Network", Icons.Filled.Wifi, inSimpleMode = true),
     SettingsTile("performance", "عملکرد و سرعت", "Performance", Icons.Filled.Speed),
-    SettingsTile("remote", "کنترل تلویزیون", "Remote & Controls", Icons.Filled.SettingsRemote),
+    SettingsTile("remote", "کنترل تلویزیون", "Remote & Control", Icons.Filled.SettingsRemote),
     SettingsTile("sports", "ورزش", "Sports", Icons.Filled.EmojiEvents, isNew = true),
     SettingsTile("epg", "راهنمای برنامه‌ها", "EPG & Guide", Icons.Filled.Schedule),
     SettingsTile("backup", "پشتیبان‌گیری", "Backup & Restore", Icons.Filled.Save, inSimpleMode = true),
@@ -145,7 +145,7 @@ fun SettingsHost(
         PlaybackSettingsScreen()
     } else if (tile.id == "remote") {
         BackHandler { current = null }
-        RemoteSettingsScreen()
+        RemoteControlSettingsScreen()
     } else if (tile.id == "network") {
         BackHandler { current = null }
         AccountInfoScreen()
