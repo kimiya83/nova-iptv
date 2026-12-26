@@ -37,6 +37,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.nativeKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -49,6 +50,8 @@ import com.novaiptv.app.data.epg.ChannelEpgPrefs
 import com.novaiptv.app.data.epg.EpgProgram
 import com.novaiptv.app.data.epg.NowNext
 import com.novaiptv.app.data.remote.RemoteControlSettings
+import com.novaiptv.app.data.remote.OkButtonAction
+import com.novaiptv.app.data.remote.LongPressOkAction
 import com.novaiptv.app.data.remote.RemoteControlSettingsRepository
 import com.novaiptv.app.player.ExoEngine
 import com.novaiptv.app.player.MultiQualityMode
@@ -451,6 +454,42 @@ fun PlayerScreen(
         epgPrograms(channelIndex)
     }
     var selectedEpgProgram by remember { mutableStateOf<EpgProgram?>(null) }
+    // OK is acted on at key release, so a short and a long press can be told apart.
+    var okPressed by remember { mutableStateOf(false) }
+    var paused by remember { mutableStateOf(false) }
+    LaunchedEffect(channelIndex, sourceIndex, backend, playToken) { paused = false }
+
+    fun toast(fa: String, en: String) {
+        Toast.makeText(context, if (isPersian) fa else en, Toast.LENGTH_SHORT).show()
+    }
+
+    fun onOkShortPress() {
+        when (remoteSettings.okButtonAction) {
+            OkButtonAction.PLAY_PAUSE -> {
+                paused = !paused
+                if (backend == PlayerBackend.EXO) ExoEngine.setPaused(paused)
+                else VlcEngine.setPaused(paused)
+                if (paused) toast("مکث", "Paused") else toast("ادامه پخش", "Playing")
+            }
+            OkButtonAction.OPEN_DETAILS -> pokeHud()
+            OkButtonAction.QUICK_MENU -> {
+                pokeHud()
+                activeDialog = PlayerDialog.ENGINE
+            }
+        }
+    }
+
+    fun onOkLongPress() {
+        when (remoteSettings.longPressOkAction) {
+            LongPressOkAction.TOGGLE_FAVORITE -> {
+                onToggleFavorite(channelIndex)
+                toast("علاقه‌مندی تغییر کرد", "Favorite updated")
+            }
+            LongPressOkAction.SHOW_CHANNEL_INFO -> pokeHud()
+            LongPressOkAction.LOCK_CHANNEL ->
+                toast("قفل کانال هنوز پشتیبانی نمی‌شود", "Channel lock is not supported yet")
+        }
+    }
     val favState = isFavorite(channelIndex)
     val brightness = rememberBrightnessState()
 
@@ -459,6 +498,20 @@ fun PlayerScreen(
             .fillMaxSize()
             .background(Color.Black)
             .onKeyEvent { e ->
+                val isOk = e.key == Key.DirectionCenter ||
+                    e.key == Key.Enter ||
+                    e.key == Key.NumPadEnter
+                if (isOk && e.type == KeyEventType.KeyDown && !showInfo) {
+                    if (e.nativeKeyEvent.repeatCount == 0) okPressed = true
+                    return@onKeyEvent true
+                }
+                if (isOk && e.type == KeyEventType.KeyUp && okPressed) {
+                    okPressed = false
+                    val heldMs = e.nativeKeyEvent.eventTime - e.nativeKeyEvent.downTime
+                    if (heldMs >= remoteSettings.longPressSensitivity.durationMs) onOkLongPress()
+                    else onOkShortPress()
+                    return@onKeyEvent true
+                }
                 handlePlayerKeyEvent(
                     e = e,
                     showInfo = showInfo,
