@@ -11,7 +11,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.novaiptv.app.player.RemotePrefs
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import java.io.IOException
 
 private val Context.remoteControlDataStore: DataStore<Preferences> by preferencesDataStore(
@@ -35,12 +35,9 @@ class RemoteControlSettingsRepository(context: Context) {
                 throw exception
             }
         }
-        .map { prefs -> mapPreferences(prefs) }
+        .combine(RemotePrefs.changes(appContext)) { prefs, _ -> mapPreferences(prefs) }
 
     private fun mapPreferences(prefs: Preferences): RemoteControlSettings {
-        val legacySensitivity = LongPressSensitivity.fromDurationMs(
-            RemotePrefs.longPressMs(appContext)
-        )
         return RemoteControlSettings(
             okButtonAction = OkButtonAction.fromName(prefs[KEY_OK_ACTION]),
             backButtonAction = BackButtonAction.fromName(prefs[KEY_BACK_ACTION]),
@@ -57,14 +54,15 @@ class RemoteControlSettingsRepository(context: Context) {
             focusSpeed = FocusSpeed.fromName(prefs[KEY_FOCUS_SPEED]),
             loopChannelList = prefs[KEY_LOOP_CHANNELS] ?: true,
             fastJumpOnHold = prefs[KEY_FAST_JUMP] ?: true,
-            sideKeyBack = prefs[KEY_SIDE_KEY_BACK] ?: RemotePrefs.sideKeyBack(appContext),
-            reverseZap = prefs[KEY_REVERSE_ZAP] ?: RemotePrefs.reverseZap(appContext),
+            // These three live only in RemotePrefs, which other screens read directly.
+            sideKeyBack = RemotePrefs.sideKeyBack(appContext),
+            reverseZap = RemotePrefs.reverseZap(appContext),
             vibrateOnPress = prefs[KEY_VIBRATE_ON_PRESS] ?: false,
             clickSound = prefs[KEY_CLICK_SOUND] ?: true,
             showButtonHints = prefs[KEY_SHOW_BUTTON_HINTS] ?: true,
-            longPressSensitivity = prefs[KEY_LONG_PRESS_SENSITIVITY]
-                ?.let(LongPressSensitivity::fromName)
-                ?: legacySensitivity
+            longPressSensitivity = LongPressSensitivity.fromDurationMs(
+                RemotePrefs.longPressMs(appContext)
+            )
         )
     }
 
@@ -101,14 +99,12 @@ class RemoteControlSettingsRepository(context: Context) {
     suspend fun setFastJumpOnHold(enabled: Boolean) =
         appContext.remoteControlDataStore.edit { it[KEY_FAST_JUMP] = enabled }
 
-    suspend fun setSideKeyBack(enabled: Boolean) {
+    fun setSideKeyBack(enabled: Boolean) {
         RemotePrefs.setSideKeyBack(appContext, enabled)
-        appContext.remoteControlDataStore.edit { it[KEY_SIDE_KEY_BACK] = enabled }
     }
 
-    suspend fun setReverseZap(enabled: Boolean) {
+    fun setReverseZap(enabled: Boolean) {
         RemotePrefs.setReverseZap(appContext, enabled)
-        appContext.remoteControlDataStore.edit { it[KEY_REVERSE_ZAP] = enabled }
     }
 
     suspend fun setVibrateOnPress(enabled: Boolean) =
@@ -120,11 +116,8 @@ class RemoteControlSettingsRepository(context: Context) {
     suspend fun setShowButtonHints(enabled: Boolean) =
         appContext.remoteControlDataStore.edit { it[KEY_SHOW_BUTTON_HINTS] = enabled }
 
-    suspend fun setLongPressSensitivity(sensitivity: LongPressSensitivity) {
+    fun setLongPressSensitivity(sensitivity: LongPressSensitivity) {
         RemotePrefs.setLongPressMs(appContext, sensitivity.durationMs)
-        appContext.remoteControlDataStore.edit {
-            it[KEY_LONG_PRESS_SENSITIVITY] = sensitivity.name
-        }
     }
 
     suspend fun resetToDefaults() {
@@ -147,11 +140,8 @@ class RemoteControlSettingsRepository(context: Context) {
         val KEY_FOCUS_SPEED = stringPreferencesKey("focus_speed")
         val KEY_LOOP_CHANNELS = booleanPreferencesKey("loop_channel_list")
         val KEY_FAST_JUMP = booleanPreferencesKey("fast_jump_on_hold")
-        val KEY_SIDE_KEY_BACK = booleanPreferencesKey("side_key_back")
-        val KEY_REVERSE_ZAP = booleanPreferencesKey("reverse_zap")
         val KEY_VIBRATE_ON_PRESS = booleanPreferencesKey("vibrate_on_press")
         val KEY_CLICK_SOUND = booleanPreferencesKey("click_sound")
         val KEY_SHOW_BUTTON_HINTS = booleanPreferencesKey("show_button_hints")
-        val KEY_LONG_PRESS_SENSITIVITY = stringPreferencesKey("long_press_sensitivity")
     }
 }
