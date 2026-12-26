@@ -212,7 +212,12 @@ fun RemoteControlSettingsScreen(
                 onChange = { delta ->
                     triggerFeedback()
                     viewModel.updateLongPressOkAction(
-                        cycleEnum(LongPressOkAction.entries, settings.longPressOkAction, delta)
+                        cycleEnum(
+                            // Channel lock does not exist yet, so it is not offered.
+                            LongPressOkAction.entries.filter { it != LongPressOkAction.LOCK_CHANNEL },
+                            settings.longPressOkAction,
+                            delta
+                        )
                     )
                 }
             )
@@ -311,20 +316,6 @@ fun RemoteControlSettingsScreen(
                 icon = Icons.Filled.Navigation
             )
 
-            RemoteCycleRow(
-                title = stringResource(R.string.remote_focus_speed_title),
-                subtitle = stringResource(R.string.remote_focus_speed_desc),
-                value = stringResource(focusSpeedLabelRes(settings.focusSpeed)),
-                animationDurationMs = animMs,
-                testTag = "remote_focus_speed_row",
-                onChange = { delta ->
-                    triggerFeedback()
-                    viewModel.updateFocusSpeed(
-                        cycleEnum(FocusSpeed.entries, settings.focusSpeed, delta)
-                    )
-                }
-            )
-
             RemoteSwitchRow(
                 title = stringResource(R.string.remote_loop_channels_title),
                 subtitle = stringResource(R.string.remote_loop_channels_desc),
@@ -333,17 +324,6 @@ fun RemoteControlSettingsScreen(
                 onCheckedChange = { enabled ->
                     triggerFeedback()
                     viewModel.setLoopChannelList(enabled)
-                }
-            )
-
-            RemoteSwitchRow(
-                title = stringResource(R.string.remote_fast_jump_title),
-                subtitle = stringResource(R.string.remote_fast_jump_desc),
-                checked = settings.fastJumpOnHold,
-                testTag = "remote_fast_jump_switch",
-                onCheckedChange = { enabled ->
-                    triggerFeedback()
-                    viewModel.setFastJumpOnHold(enabled)
                 }
             )
 
@@ -376,39 +356,6 @@ fun RemoteControlSettingsScreen(
                 icon = Icons.Filled.Tune
             )
 
-            RemoteSwitchRow(
-                title = stringResource(R.string.remote_vibrate_title),
-                subtitle = stringResource(R.string.remote_vibrate_desc),
-                checked = settings.vibrateOnPress,
-                testTag = "remote_vibrate_switch",
-                onCheckedChange = { enabled ->
-                    viewModel.setVibrateOnPress(enabled)
-                    if (enabled) triggerFeedback()
-                }
-            )
-
-            RemoteSwitchRow(
-                title = stringResource(R.string.remote_click_sound_title),
-                subtitle = stringResource(R.string.remote_click_sound_desc),
-                checked = settings.clickSound,
-                testTag = "remote_click_sound_switch",
-                onCheckedChange = { enabled ->
-                    viewModel.setClickSound(enabled)
-                    if (enabled) triggerFeedback()
-                }
-            )
-
-            RemoteSwitchRow(
-                title = stringResource(R.string.remote_show_hints_title),
-                subtitle = stringResource(R.string.remote_show_hints_desc),
-                checked = settings.showButtonHints,
-                testTag = "remote_show_hints_switch",
-                onCheckedChange = { enabled ->
-                    triggerFeedback()
-                    viewModel.setShowButtonHints(enabled)
-                }
-            )
-
             RemoteCycleRow(
                 title = stringResource(R.string.remote_long_press_sensitivity_title),
                 subtitle = stringResource(R.string.remote_long_press_sensitivity_desc),
@@ -421,15 +368,6 @@ fun RemoteControlSettingsScreen(
                         cycleEnum(LongPressSensitivity.entries, settings.longPressSensitivity, delta)
                     )
                 }
-            )
-
-            // پیش‌نمایش زنده راهنمای دکمه‌های رنگی روی صفحه
-            RemoteHintBar(
-                visible = settings.showButtonHints,
-                redLabel = stringResource(colorButtonLabelRes(settings.redButtonAction)),
-                greenLabel = stringResource(colorButtonLabelRes(settings.greenButtonAction)),
-                yellowLabel = stringResource(colorButtonLabelRes(settings.yellowButtonAction)),
-                blueLabel = stringResource(colorButtonLabelRes(settings.blueButtonAction))
             )
 
             Spacer(Modifier.height(6.dp))
