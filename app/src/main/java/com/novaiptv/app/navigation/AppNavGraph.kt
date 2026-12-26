@@ -1,5 +1,16 @@
 package com.novaiptv.app.navigation
 
+import com.novaiptv.app.data.remote.RemoteControlSettingsRepository
+import com.novaiptv.app.data.remote.RemoteControlSettings
+import com.novaiptv.app.data.remote.ColorButtonAction
+import com.novaiptv.app.data.remote.BackButtonAction
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Box
+import androidx.activity.compose.BackHandler
 import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -75,6 +86,42 @@ internal fun MainActivity.AppNavGraph(
     var vodItems by session.vodItems
     var vodStartIndex by session.vodStartIndex
 
+    val remoteRepo = remember { RemoteControlSettingsRepository(applicationContext) }
+    val remoteSettings by remoteRepo.settingsFlow.collectAsState(initial = RemoteControlSettings.Default)
+
+    // Colour keys that no screen consumed are handled here.
+    Box(
+        modifier = Modifier.fillMaxSize().onKeyEvent { e ->
+            val action = colorActionFor(e.nativeKeyEvent.keyCode, remoteSettings)
+            val editing = currentScreen == Screen.ADD_PLAYLIST || currentScreen == Screen.EDIT_PLAYLIST
+            val target = when (action) {
+                ColorButtonAction.SEARCH -> Screen.SEARCH
+                ColorButtonAction.SETTINGS -> Screen.SETTINGS
+                ColorButtonAction.HISTORY -> Screen.HISTORY
+                ColorButtonAction.SPORTS -> Screen.SPORTS
+                ColorButtonAction.EPG -> Screen.GUIDE
+                // The channel list holds both the categories and the favourites.
+                ColorButtonAction.CATEGORIES, ColorButtonAction.FAVORITES -> Screen.CHANNELS
+                ColorButtonAction.INFO, ColorButtonAction.NONE, null -> null
+            }
+            if (target == null || editing) {
+                false
+            } else {
+                if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) {
+                    if (playlists.isEmpty()) {
+                        Toast.makeText(
+                            applicationContext,
+                            getString(R.string.channels_empty_no_playlist),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    } else {
+                        currentScreen = target
+                    }
+                }
+                true
+            }
+        }
+    ) {
     when (currentScreen) {
         Screen.HOME -> {
             HomeScreen(
@@ -514,6 +561,15 @@ internal fun MainActivity.AppNavGraph(
                     }
                 }
                 val currentEpgState by epgRepository.state.collectAsState()
+                // Declared before PlayerScreen so that its dialog BackHandler keeps priority.
+                BackHandler(enabled = remoteSettings.backButtonAction != BackButtonAction.EXIT_SCREEN) {
+                    if (remoteSettings.backButtonAction == BackButtonAction.RETURN_TO_CHANNELS) {
+                        session.goBackFrom(currentScreen)
+                        currentScreen = Screen.CHANNELS
+                    } else {
+                        requestExit()
+                    }
+                }
                 PlayerScreen(
                     channels = playerChannels,
                     startIndex = playerStartIndex,
@@ -580,4 +636,15 @@ internal fun MainActivity.AppNavGraph(
             }
         }
     }
+    }
 }
+
+/** The action assigned to a colour key, or null for any other key. */
+internal fun colorActionFor(keyCode: Int, settings: RemoteControlSettings): ColorButtonAction? =
+    when (keyCode) {
+        android.view.KeyEvent.KEYCODE_PROG_RED -> settings.redButtonAction
+        android.view.KeyEvent.KEYCODE_PROG_GREEN -> settings.greenButtonAction
+        android.view.KeyEvent.KEYCODE_PROG_YELLOW -> settings.yellowButtonAction
+        android.view.KeyEvent.KEYCODE_PROG_BLUE -> settings.blueButtonAction
+        else -> null
+    }
