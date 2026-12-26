@@ -1,6 +1,12 @@
 package com.novaiptv.app.ui.sports
 
 import androidx.compose.foundation.background
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -151,20 +157,28 @@ fun SportsScreen(
         }
     }
 
-    LaunchedEffect(tab, reload) {
-        if (tab == TAB_ONLINE || tab == TAB_OVERVIEW) {
-            onlineLoading = true
-            onlineError = null
-            val enabledSports = SportsProvidersPrefs.selectedSports(context)
-            val collected = ArrayList<SportsMatch>()
-            var firstError: String? = null
-            for (sport in enabledSports) {
-                val result = sportsDataRepository.matches(sport, forceRefresh = reload > 0)
-                result.onSuccess { collected.addAll(it) }.onFailure { if (firstError == null) firstError = it.message }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(tab, reload, lifecycleOwner) {
+        if (tab != TAB_ONLINE && tab != TAB_OVERVIEW) return@LaunchedEffect
+        // Refresh only while the screen is visible.
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            var force = reload > 0
+            while (true) {
+                onlineLoading = onlineMatches.isEmpty()
+                val collected = ArrayList<SportsMatch>()
+                var firstError: String? = null
+                for (sport in SportsProvidersPrefs.selectedSports(context)) {
+                    val result = sportsDataRepository.matches(sport, forceRefresh = force)
+                    result.onSuccess { collected.addAll(it) }
+                        .onFailure { if (firstError == null) firstError = it.message }
+                }
+                // A failed refresh keeps the previous results on screen.
+                if (collected.isNotEmpty() || firstError == null) onlineMatches = collected
+                onlineError = if (onlineMatches.isEmpty()) firstError else null
+                onlineLoading = false
+                force = true
+                delay(SportsProvidersPrefs.refreshSeconds(context) * 1_000L)
             }
-            onlineMatches = collected
-            onlineError = if (collected.isEmpty()) firstError else null
-            onlineLoading = false
         }
     }
 
@@ -296,7 +310,7 @@ private fun SportsOverview(
     onToday: () -> Unit
 ) {
     Column(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Column(
@@ -328,7 +342,7 @@ private fun SportsOverview(
             onlineMatches.take(3).forEach { match ->
                 Row(
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                        .background(NovaSurface).padding(horizontal = 16.dp, vertical = 12.dp),
+                        .background(NovaSurface).focusable().padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -376,7 +390,7 @@ private fun NetworkMatchesTab(matches: List<SportsMatch>, loading: Boolean, erro
         ) {
             itemsIndexed(matches, key = { index, match -> "${match.providerId}:${match.providerMatchId}:$index" }) { _, match ->
                 Row(
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(NovaBackgroundElevated).padding(horizontal = 16.dp, vertical = 13.dp),
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(NovaBackgroundElevated).focusable().padding(horizontal = 16.dp, vertical = 13.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
