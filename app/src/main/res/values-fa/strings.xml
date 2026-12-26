@@ -377,4 +377,32 @@
     <string name="engine_override_dialog_message">%1$d کانال در دسته‌های انتخاب‌شده موتور پخش اختصاصی دارند. می‌خواهید تنظیم اختصاصی آن‌ها حفظ شود یا همه به %2$s تغییر کنند؟</string>
     <string name="engine_override_keep">حفظ موتور اختصاصی کانال‌ها</string>
     <string name="engine_override_replace">تغییر همه به موتور جدید</string>
+
+    <string name="sports_ui_title">SPORTS</string>
+    <string name="sports_ui_subtitle">پخش زنده، دسته‌بندی‌های ورزشی و کانال‌های برگزیده</string>
+    <string name="sports_ui_nav_overview">ورود</string>
+    <string name="sports_ui_nav_channels">کانال‌ها</string>
+    <string name="sports_ui_nav_favorites">محبوب‌ها</string>
+    <string name="sports_ui_nav_recent">اخیراً</string>
+    <string name="sports_ui_nav_schedule">برنامه پخش</string>
+    <string name="sports_ui_nav_matches">بازی‌ها</string>
+    <string name="sports_ui_nav_online">نتایج زنده</string>
+    <string name="sports_ui_cat_all">همه ورزش‌ها</string>
+    <string name="sports_ui_cat_football">فوتبال</string>
+    <string name="sports_ui_cat_basketball">بسکتبال</string>
+    <string name="sports_ui_cat_tennis">تنیس</string>
+    <string name="sports_ui_cat_other">سایر رشته‌ها</string>
+    <string name="sports_ui_section_categories">دسته‌های ورزشی</string>
+    <string name="sports_ui_section_channels">کانال‌های ورزشی</string>
+    <string name="sports_ui_section_favorites">کانال‌های محبوب</string>
+    <string name="sports_ui_section_recent">اخیراً تماشا شده</string>
+    <string name="sports_ui_section_scores">نتایج زنده و اخیر</string>
+    <string name="sports_ui_see_all">مشاهده همه</string>
+    <string name="sports_ui_live_pill">LIVE</string>
+    <string name="sports_ui_metric_live">در حال پخش</string>
+    <string name="sports_ui_metric_categories">دسته‌ها</string>
+    <string name="sports_ui_empty_favorites">هنوز کانال ورزشی در محبوب‌ها ثبت نشده است.</string>
+    <string name="sports_ui_empty_recent">هنوز کانال ورزشی اخیراً تماشا نشده است.</string>
+    <string name="sports_ui_empty_category">کانالی در این دسته ورزشی پیدا نشد.</string>
+    <string name="sports_ui_empty_online">فعلاً نتیجه‌ای از منابع فعال دریافت نشد.</string>
 </resources>

@@ -377,4 +377,32 @@
     <string name="engine_override_dialog_message">%1$d channel(s) in the selected categories already have their own custom playback engine. Choose whether to keep them or switch all channels to %2$s.</string>
     <string name="engine_override_keep">Keep custom channel engines</string>
     <string name="engine_override_replace">Replace all with new engine</string>
+
+    <string name="sports_ui_title">SPORTS</string>
+    <string name="sports_ui_subtitle">Live arenas, curated categories &amp; matchday channels</string>
+    <string name="sports_ui_nav_overview">Home</string>
+    <string name="sports_ui_nav_channels">Channels</string>
+    <string name="sports_ui_nav_favorites">Favorites</string>
+    <string name="sports_ui_nav_recent">Recent</string>
+    <string name="sports_ui_nav_schedule">Schedule</string>
+    <string name="sports_ui_nav_matches">Matches</string>
+    <string name="sports_ui_nav_online">Scores</string>
+    <string name="sports_ui_cat_all">All Sports</string>
+    <string name="sports_ui_cat_football">Football</string>
+    <string name="sports_ui_cat_basketball">Basketball</string>
+    <string name="sports_ui_cat_tennis">Tennis</string>
+    <string name="sports_ui_cat_other">More Sports</string>
+    <string name="sports_ui_section_categories">Sports Categories</string>
+    <string name="sports_ui_section_channels">Sports Channels</string>
+    <string name="sports_ui_section_favorites">Favorite Channels</string>
+    <string name="sports_ui_section_recent">Recently Watched</string>
+    <string name="sports_ui_section_scores">Live &amp; Latest Scores</string>
+    <string name="sports_ui_see_all">See all</string>
+    <string name="sports_ui_live_pill">LIVE</string>
+    <string name="sports_ui_metric_live">Live now</string>
+    <string name="sports_ui_metric_categories">Categories</string>
+    <string name="sports_ui_empty_favorites">No favorite sports channels yet.</string>
+    <string name="sports_ui_empty_recent">No sports channels watched recently.</string>
+    <string name="sports_ui_empty_category">No channels found in this sport category.</string>
+    <string name="sports_ui_empty_online">No live scores received from active providers yet.</string>
 </resources>
