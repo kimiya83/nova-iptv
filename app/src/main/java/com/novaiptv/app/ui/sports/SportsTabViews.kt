@@ -49,10 +49,13 @@ import com.novaiptv.app.data.epg.EpgData
 import com.novaiptv.app.data.epg.EpgFormat
 import com.novaiptv.app.data.epg.EpgProgram
 import com.novaiptv.app.data.epg.EpgState
+import com.novaiptv.app.data.PlaylistEdits
 import com.novaiptv.app.data.sports.SportsMatch
 import com.novaiptv.app.localization.LocaleFormatter
+import com.novaiptv.app.player.PlayerBackend
 import com.novaiptv.app.ui.components.ChoiceOption
 import com.novaiptv.app.ui.components.NovaChoiceDialog
+import com.novaiptv.app.ui.components.parseBackend
 
 private class SportScheduleEntry(
     val index: Int,
@@ -72,7 +75,14 @@ internal fun SportsOverviewView(
     epgData: EpgData?,
     now: Long,
     onlineMatches: List<SportsMatch>,
+    manageMode: Boolean = false,
+    selectedCategoryIds: List<String> = emptyList(),
+    selectedUrls: List<String> = emptyList(),
+    edits: PlaylistEdits = PlaylistEdits(),
+    sportsState: SportsManageState = SportsManageState(),
     onSelectCategory: (SportsCategory) -> Unit,
+    onToggleCategorySelect: (SportsCategory) -> Unit = {},
+    onToggleChannelSelect: (Channel) -> Unit = {},
     onOpenSection: (SportsNavSection) -> Unit,
     onChannelClick: (List<Channel>, Int) -> Unit
 ) {
@@ -108,9 +118,19 @@ internal fun SportsOverviewView(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             categorySummaries.forEach { summary ->
+                val catSelIdx = selectedCategoryIds.indexOf(summary.category.id)
+                val catEngine = parseBackend(sportsState.engineByCategory[summary.category.id])
                 SportsCategoryCard(
                     summary = summary,
-                    onClick = { onSelectCategory(summary.category) },
+                    manageMode = manageMode,
+                    checked = catSelIdx >= 0,
+                    selectionOrder = if (catSelIdx >= 0) catSelIdx + 1 else null,
+                    isHidden = summary.category.id in sportsState.hiddenCategories,
+                    engineBadge = catEngine,
+                    onClick = {
+                        if (manageMode) onToggleCategorySelect(summary.category)
+                        else onSelectCategory(summary.category)
+                    },
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -135,11 +155,25 @@ internal fun SportsOverviewView(
                     val isLive = remember(epgData, channel, now / 60_000L) {
                         SportsCategoryClassifier.findLiveProgram(epgData, channel, now) != null
                     }
+                    val selIdx = selectedUrls.indexOf(channel.url)
+                    val chEngine = parseBackend(edits.engineByUrl[channel.url])
+                    val catEngine = parseBackend(
+                        sportsState.engineByCategory[SportsCategoryClassifier.classify(channel, sportsState).id]
+                            ?: edits.engineByGroup[channel.group]
+                    )
                     SportsChannelShelfCard(
                         channel = channel,
                         isLive = isLive,
                         isFavorite = channel.url in favoriteUrls,
-                        onClick = { onChannelClick(featured, idx) }
+                        manageMode = manageMode,
+                        checked = selIdx >= 0,
+                        selectionOrder = if (selIdx >= 0) selIdx + 1 else null,
+                        engineBadge = chEngine ?: catEngine,
+                        engineInherited = chEngine == null && catEngine != null,
+                        onClick = {
+                            if (manageMode) onToggleChannelSelect(channel)
+                            else onChannelClick(featured, idx)
+                        }
                     )
                 }
             }
@@ -163,11 +197,25 @@ internal fun SportsOverviewView(
                     val isLive = remember(epgData, channel, now / 60_000L) {
                         SportsCategoryClassifier.findLiveProgram(epgData, channel, now) != null
                     }
+                    val selIdx = selectedUrls.indexOf(channel.url)
+                    val chEngine = parseBackend(edits.engineByUrl[channel.url])
+                    val catEngine = parseBackend(
+                        sportsState.engineByCategory[SportsCategoryClassifier.classify(channel, sportsState).id]
+                            ?: edits.engineByGroup[channel.group]
+                    )
                     SportsChannelShelfCard(
                         channel = channel,
                         isLive = isLive,
                         isFavorite = true,
-                        onClick = { onChannelClick(favoriteChannels, idx) }
+                        manageMode = manageMode,
+                        checked = selIdx >= 0,
+                        selectionOrder = if (selIdx >= 0) selIdx + 1 else null,
+                        engineBadge = chEngine ?: catEngine,
+                        engineInherited = chEngine == null && catEngine != null,
+                        onClick = {
+                            if (manageMode) onToggleChannelSelect(channel)
+                            else onChannelClick(favoriteChannels, idx)
+                        }
                     )
                 }
             }
@@ -191,11 +239,25 @@ internal fun SportsOverviewView(
                     val isLive = remember(epgData, channel, now / 60_000L) {
                         SportsCategoryClassifier.findLiveProgram(epgData, channel, now) != null
                     }
+                    val selIdx = selectedUrls.indexOf(channel.url)
+                    val chEngine = parseBackend(edits.engineByUrl[channel.url])
+                    val catEngine = parseBackend(
+                        sportsState.engineByCategory[SportsCategoryClassifier.classify(channel, sportsState).id]
+                            ?: edits.engineByGroup[channel.group]
+                    )
                     SportsChannelShelfCard(
                         channel = channel,
                         isLive = isLive,
                         isFavorite = channel.url in favoriteUrls,
-                        onClick = { onChannelClick(recentChannels, idx) }
+                        manageMode = manageMode,
+                        checked = selIdx >= 0,
+                        selectionOrder = if (selIdx >= 0) selIdx + 1 else null,
+                        engineBadge = chEngine ?: catEngine,
+                        engineInherited = chEngine == null && catEngine != null,
+                        onClick = {
+                            if (manageMode) onToggleChannelSelect(channel)
+                            else onChannelClick(recentChannels, idx)
+                        }
                     )
                 }
             }
@@ -225,6 +287,11 @@ internal fun SportsChannelsView(
     emptyText: String,
     epgData: EpgData?,
     now: Long,
+    manageMode: Boolean = false,
+    selectedUrls: List<String> = emptyList(),
+    edits: PlaylistEdits = PlaylistEdits(),
+    sportsState: SportsManageState = SportsManageState(),
+    onToggleChannelSelect: (Channel) -> Unit = {},
     onSelectCategory: (SportsCategory) -> Unit,
     onChannelClick: (List<Channel>, Int) -> Unit
 ) {
@@ -268,12 +335,27 @@ internal fun SportsChannelsView(
                     SportsCategoryClassifier.findLiveProgram(epgData, channel, now)
                 }
                 val subtitle = liveProgram?.title ?: channel.group.takeIf { it.isNotBlank() }
+                val selIdx = selectedUrls.indexOf(channel.url)
+                val chEngine: PlayerBackend? = parseBackend(edits.engineByUrl[channel.url])
+                val catEngine: PlayerBackend? = parseBackend(
+                    sportsState.engineByCategory[SportsCategoryClassifier.classify(channel, sportsState).id]
+                        ?: edits.engineByGroup[channel.group]
+                )
                 SportsChannelRow(
                     channel = channel,
                     subtitle = subtitle,
                     isLive = liveProgram != null,
                     isFavorite = channel.url in favoriteUrls,
-                    onClick = { onChannelClick(channels, index) }
+                    manageMode = manageMode,
+                    checked = selIdx >= 0,
+                    selectionOrder = if (selIdx >= 0) selIdx + 1 else null,
+                    isHidden = channel.url in edits.hiddenUrls,
+                    engineBadge = chEngine ?: catEngine,
+                    engineInherited = chEngine == null && catEngine != null,
+                    onClick = {
+                        if (manageMode) onToggleChannelSelect(channel)
+                        else onChannelClick(channels, index)
+                    }
                 )
             }
         }

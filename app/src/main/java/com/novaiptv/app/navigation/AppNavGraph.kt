@@ -32,6 +32,8 @@ import com.novaiptv.app.ui.settings.ChannelCategoryEditorScreen
 import com.novaiptv.app.ui.settings.ChannelManagementScreen
 import com.novaiptv.app.ui.settings.SettingsHost
 import com.novaiptv.app.ui.settings.SettingsScreen
+import com.novaiptv.app.ui.sports.SportsCategoryClassifier
+import com.novaiptv.app.ui.sports.SportsManageStore
 import com.novaiptv.app.ui.sports.SportsScreen
 import com.novaiptv.app.ui.vod.VodScreen
 import kotlinx.coroutines.CoroutineScope
@@ -483,8 +485,17 @@ internal fun MainActivity.AppNavGraph(
                             },
                             engine = { item ->
                                 val edits = editsStore.editsFor(item.playlistId)
+                                val sportsStore = if (playerReturnScreen == Screen.SPORTS) {
+                                    SportsManageStore.of(applicationContext)
+                                } else null
+                                val sportsState = sportsStore?.stateFor(item.playlistId)
+                                val sportsCatId = sportsState?.let {
+                                    SportsCategoryClassifier.classify(item.channel, it).id
+                                }
                                 val name = edits.engineByUrl[item.channel.url]
+                                    ?: sportsState?.engineByCategory?.get(sportsCatId)
                                     ?: edits.engineByGroup[item.channel.group]
+                                    ?: sportsState?.defaultEngine
                                 PlayerBackend.values().firstOrNull { it.name == name }
                             },
                             logo = { it.channel.logo },

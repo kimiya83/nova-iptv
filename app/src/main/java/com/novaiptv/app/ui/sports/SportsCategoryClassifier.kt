@@ -40,7 +40,15 @@ object SportsCategoryClassifier {
     )
 
     /** تشخیص رشته ورزشی هر کانال از روی نام و گروه (فارسی و انگلیسی). */
-    fun classify(channel: Channel): SportsCategory {
+    fun classify(channel: Channel): SportsCategory = classify(channel, null)
+
+    /** تشخیص دسته ورزشی با اولویت انتقال دستی کاربر در SportsManageState. */
+    fun classify(channel: Channel, state: SportsManageState?): SportsCategory {
+        val overrideId = state?.categoryByUrl?.get(channel.url)
+        if (overrideId != null) {
+            SportsCategory.entries.firstOrNull { it.id == overrideId && it != SportsCategory.ALL }
+                ?.let { return it }
+        }
         val text = "${channel.name} ${channel.group}".lowercase(Locale.ROOT)
         return when {
             footballKeywords.any { text.contains(it) } -> SportsCategory.FOOTBALL
@@ -50,17 +58,65 @@ object SportsCategoryClassifier {
         }
     }
 
-    /** گروه‌بندی کانال‌های ورزشی به دسته‌های اصلی برای نمایش کارت‌ها. */
-    fun summarize(channels: List<Channel>): List<SportsCategorySummary> {
-        val buckets = LinkedHashMap<SportsCategory, MutableList<Channel>>()
-        buckets[SportsCategory.FOOTBALL] = ArrayList()
-        buckets[SportsCategory.BASKETBALL] = ArrayList()
-        buckets[SportsCategory.TENNIS] = ArrayList()
-        buckets[SportsCategory.OTHER] = ArrayList()
-        for (channel in channels) {
-            buckets.getValue(classify(channel)).add(channel)
+    /** مرتب‌سازی کانال‌های یک دسته بر اساس ترتیب دستی ذخیره‌شده (موارد دارای ترتیب همیشه بالاترند). */
+    fun applyManualOrder(
+        channels: List<Channel>,
+        orderUrls: List<String>?
+    ): List<Channel> {
+        if (orderUrls.isNullOrEmpty() || channels.size < 2) return channels
+        val rank = HashMap<String, Int>(orderUrls.size)
+        orderUrls.forEachIndexed { idx, url -> if (url !in rank) rank[url] = idx }
+        val ordered = channels.filter { it.url in rank }.sortedBy { rank[it.url] }
+        if (ordered.isEmpty()) return channels
+        val unordered = channels.filter { it.url !in rank }
+        return ordered + unordered
+    }
+
+    /** فهرست کانال‌های یک دسته با اعمال انتقال، حذف از دسته و ترتیب دستی. */
+    fun channelsForCategory(
+        allSportsChannels: List<Channel>,
+        category: SportsCategory,
+        state: SportsManageState?
+    ): List<Channel> {
+        if (category == SportsCategory.ALL) {
+            val hiddenCats = state?.hiddenCategories ?: emptySet()
+            val visible = if (hiddenCats.isEmpty()) allSportsChannels else {
+                allSportsChannels.filter { classify(it, state).id !in hiddenCats }
+            }
+            return applyManualOrder(visible, state?.channelOrder?.get(SportsCategory.ALL.id))
         }
-        return buckets.entries.map { SportsCategorySummary(it.key, it.value) }
+        val removed = state?.removedFromCategory?.get(category.id) ?: emptySet()
+        val matching = allSportsChannels.filter {
+            it.url !in removed && classify(it, state) == category
+        }
+        return applyManualOrder(matching, state?.channelOrder?.get(category.id))
+    }
+
+    /** گروه‌بندی کانال‌های ورزشی به دسته‌های اصلی برای نمایش کارت‌ها. */
+    fun summarize(channels: List<Channel>): List<SportsCategorySummary> =
+        summarize(channels, null, includeHidden = true)
+
+    fun summarize(
+        channels: List<Channel>,
+        state: SportsManageState?,
+        includeHidden: Boolean = false
+    ): List<SportsCategorySummary> {
+        val defaultCats = listOf(
+            SportsCategory.FOOTBALL,
+            SportsCategory.BASKETBALL,
+            SportsCategory.TENNIS,
+            SportsCategory.OTHER
+        )
+        val hiddenIds = state?.hiddenCategories ?: emptySet()
+        val orderRank = HashMap<String, Int>()
+        state?.categoryOrder?.forEachIndexed { idx, id -> if (id !in orderRank) orderRank[id] = idx }
+
+        return defaultCats
+            .filter { includeHidden || it.id !in hiddenIds }
+            .sortedBy { orderRank[it.id] ?: Int.MAX_VALUE }
+            .map { cat ->
+                SportsCategorySummary(cat, channelsForCategory(channels, cat, state))
+            }
     }
 
     /** استخراج نشان کیفیت کوچک (4K، FHD، HD، SD) از variants یا نام کانال. */

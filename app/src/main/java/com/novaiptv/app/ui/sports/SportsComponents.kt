@@ -62,6 +62,7 @@ import coil.compose.AsyncImage
 import com.novaiptv.app.R
 import com.novaiptv.app.data.Channel
 import com.novaiptv.app.localization.LocaleFormatter
+import com.novaiptv.app.player.PlayerBackend
 
 internal enum class SportsNavSection(
     @StringRes val labelRes: Int,
@@ -103,6 +104,8 @@ internal fun SportsSidebar(
     totalChannels: Int,
     favoritesCount: Int,
     recentCount: Int,
+    manageMode: Boolean = false,
+    selectedCategoryIds: List<String> = emptyList(),
     onSelectSection: (SportsNavSection) -> Unit,
     onSelectCategory: (SportsCategory) -> Unit,
     modifier: Modifier = Modifier
@@ -157,10 +160,14 @@ internal fun SportsSidebar(
 
         categorySummaries.forEach { summary ->
             val isActive = activeSection == SportsNavSection.CHANNELS && selectedCategory == summary.category
+            val selIndex = selectedCategoryIds.indexOf(summary.category.id)
             SportsSidebarCategoryItem(
                 label = stringResource(sportsCategoryLabelRes(summary.category)),
                 count = LocaleFormatter.formatNumber(context, summary.channels.size),
                 selected = isActive,
+                manageMode = manageMode,
+                checked = selIndex >= 0,
+                orderNumber = if (selIndex >= 0) selIndex + 1 else null,
                 testTag = "sports_sidebar_cat_${summary.category.id}",
                 onClick = { onSelectCategory(summary.category) }
             )
@@ -229,6 +236,9 @@ private fun SportsSidebarCategoryItem(
     label: String,
     count: String,
     selected: Boolean,
+    manageMode: Boolean = false,
+    checked: Boolean = false,
+    orderNumber: Int? = null,
     testTag: String,
     onClick: () -> Unit
 ) {
@@ -243,9 +253,9 @@ private fun SportsSidebarCategoryItem(
             .sportsFocusCard(
                 interactionSource = interaction,
                 shape = shape,
-                selected = selected,
-                unfocusedContainer = if (selected) SportsPalette.OceanBlue.copy(alpha = 0.24f) else Color.Transparent,
-                unfocusedBorder = if (selected) SportsPalette.BorderSelected else Color.Transparent,
+                selected = selected || (manageMode && checked),
+                unfocusedContainer = if (selected || (manageMode && checked)) SportsPalette.OceanBlue.copy(alpha = 0.24f) else Color.Transparent,
+                unfocusedBorder = if (selected || (manageMode && checked)) SportsPalette.BorderSelected else Color.Transparent,
                 focusedBorderWidth = 1.5.dp,
                 scaleOnFocus = 1.02f,
                 onClick = onClick
@@ -253,12 +263,16 @@ private fun SportsSidebarCategoryItem(
             .padding(horizontal = 12.dp, vertical = 8.dp)
             .testTag(testTag)
     ) {
-        Box(
-            modifier = Modifier
-                .size(6.dp)
-                .clip(CircleShape)
-                .background(if (selected) SportsPalette.Turquoise else SportsPalette.OceanBlue)
-        )
+        if (manageMode) {
+            SportsSelectionCheckbox(checked = checked, orderNumber = orderNumber)
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(if (selected) SportsPalette.Turquoise else SportsPalette.OceanBlue)
+            )
+        }
         Text(
             text = label,
             color = if (selected) SportsPalette.TextPrimary else SportsPalette.TextSecondary,
@@ -473,7 +487,12 @@ private fun SportsMetricPill(
 internal fun SportsCategoryCard(
     summary: SportsCategorySummary,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    manageMode: Boolean = false,
+    checked: Boolean = false,
+    selectionOrder: Int? = null,
+    isHidden: Boolean = false,
+    engineBadge: PlayerBackend? = null
 ) {
     val context = LocalContext.current
     val interaction = remember { MutableInteractionSource() }
@@ -488,8 +507,9 @@ internal fun SportsCategoryCard(
             .sportsFocusCard(
                 interactionSource = interaction,
                 shape = shape,
+                selected = manageMode && checked,
                 unfocusedContainer = SportsPalette.Surface,
-                unfocusedBorder = SportsPalette.BorderSubtle,
+                unfocusedBorder = if (manageMode && checked) SportsPalette.Turquoise else SportsPalette.BorderSubtle,
                 focusedBorderWidth = 2.dp,
                 scaleOnFocus = 1.04f,
                 onClick = onClick
@@ -509,6 +529,46 @@ internal fun SportsCategoryCard(
                 .fillMaxSize()
                 .background(SportsPalette.CardBottomScrim)
         )
+        if (manageMode || engineBadge != null || isHidden) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .fillMaxWidth()
+                    .padding(10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (manageMode) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xAA040810))
+                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                    ) {
+                        SportsSelectionCheckbox(checked = checked, orderNumber = selectionOrder)
+                    }
+                } else {
+                    Spacer(Modifier.width(1.dp))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (isHidden) {
+                        Text(
+                            text = stringResource(R.string.sports_mgr_tag_hidden),
+                            color = SportsPalette.TextSecondary,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(Color(0xCC040810))
+                                .padding(horizontal = 5.dp, vertical = 2.dp)
+                        )
+                    }
+                    if (engineBadge != null) {
+                        SportsEngineBadge(backend = engineBadge)
+                    }
+                }
+            }
+        }
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
@@ -545,7 +605,12 @@ internal fun SportsChannelShelfCard(
     isLive: Boolean,
     isFavorite: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    manageMode: Boolean = false,
+    checked: Boolean = false,
+    selectionOrder: Int? = null,
+    engineBadge: PlayerBackend? = null,
+    engineInherited: Boolean = false
 ) {
     val interaction = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(14.dp)
@@ -560,8 +625,9 @@ internal fun SportsChannelShelfCard(
             .sportsFocusCard(
                 interactionSource = interaction,
                 shape = shape,
+                selected = manageMode && checked,
                 unfocusedContainer = SportsPalette.Surface,
-                unfocusedBorder = SportsPalette.BorderSubtle,
+                unfocusedBorder = if (manageMode && checked) SportsPalette.Turquoise else SportsPalette.BorderSubtle,
                 focusedBorderWidth = 1.5.dp,
                 scaleOnFocus = 1.035f,
                 onClick = onClick
@@ -575,9 +641,17 @@ internal fun SportsChannelShelfCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            SportsChannelLogo(channel = channel, size = 40.dp)
             Row(
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (manageMode) {
+                    SportsSelectionCheckbox(checked = checked, orderNumber = selectionOrder)
+                }
+                SportsChannelLogo(channel = channel, size = 38.dp)
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (isFavorite) {
@@ -596,14 +670,23 @@ internal fun SportsChannelShelfCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            if (channel.group.isNotBlank()) {
-                Text(
-                    text = channel.group,
-                    color = SportsPalette.TextMuted,
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (channel.group.isNotBlank()) {
+                    Text(
+                        text = channel.group,
+                        color = SportsPalette.TextMuted,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                }
+                if (engineBadge != null) {
+                    SportsEngineBadge(backend = engineBadge, inherited = engineInherited)
+                }
             }
         }
     }
@@ -616,7 +699,13 @@ internal fun SportsChannelRow(
     subtitle: String?,
     isLive: Boolean,
     isFavorite: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    manageMode: Boolean = false,
+    checked: Boolean = false,
+    selectionOrder: Int? = null,
+    isHidden: Boolean = false,
+    engineBadge: PlayerBackend? = null,
+    engineInherited: Boolean = false
 ) {
     val interaction = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(13.dp)
@@ -633,8 +722,9 @@ internal fun SportsChannelRow(
             .sportsFocusCard(
                 interactionSource = interaction,
                 shape = shape,
+                selected = manageMode && checked,
                 unfocusedContainer = SportsPalette.Surface,
-                unfocusedBorder = SportsPalette.BorderSubtle,
+                unfocusedBorder = if (manageMode && checked) SportsPalette.Turquoise else SportsPalette.BorderSubtle,
                 focusedBorderWidth = 1.5.dp,
                 scaleOnFocus = 1.015f,
                 onClick = onClick
@@ -642,6 +732,9 @@ internal fun SportsChannelRow(
             .padding(horizontal = 14.dp, vertical = 10.dp)
             .testTag("sports_channel_row_${channel.name}")
     ) {
+        if (manageMode) {
+            SportsSelectionCheckbox(checked = checked, orderNumber = selectionOrder)
+        }
         SportsChannelLogo(channel = channel, size = 44.dp)
         Column(
             modifier = Modifier.weight(1f),
@@ -669,6 +762,21 @@ internal fun SportsChannelRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (isHidden) {
+                Text(
+                    text = stringResource(R.string.sports_mgr_tag_hidden),
+                    color = SportsPalette.TextSecondary,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(Color(0x28FFFFFF))
+                        .padding(horizontal = 5.dp, vertical = 2.dp)
+                )
+            }
+            if (engineBadge != null) {
+                SportsEngineBadge(backend = engineBadge, inherited = engineInherited)
+            }
             if (isFavorite) {
                 Text("★", color = SportsPalette.FavoriteGold, fontSize = 14.sp)
             }
