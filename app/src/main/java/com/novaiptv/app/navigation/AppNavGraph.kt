@@ -28,6 +28,7 @@ import com.novaiptv.app.ui.player.VodPlayerScreen
 import com.novaiptv.app.ui.player.buildPlayerChannels
 import com.novaiptv.app.ui.playlists.PlaylistsScreen
 import com.novaiptv.app.ui.search.SearchScreen
+import com.novaiptv.app.ui.settings.ChannelCategoryEditorScreen
 import com.novaiptv.app.ui.settings.ChannelManagementScreen
 import com.novaiptv.app.ui.settings.SettingsHost
 import com.novaiptv.app.ui.settings.SettingsScreen
@@ -202,6 +203,14 @@ internal fun MainActivity.AppNavGraph(
                         userDataRepository = userDataRepository,
                         onOpenPlaylists = { currentScreen = Screen.PLAYLISTS },
                         onBack = onBack
+                    )
+                },
+                channelEditorContent = { _ ->
+                    ChannelCategoryEditorScreen(
+                        playlistRepository = playlistRepository,
+                        channelRepository = channelRepository,
+                        userDataRepository = userDataRepository,
+                        onOpenPlaylists = { currentScreen = Screen.PLAYLISTS }
                     )
                 },
                 languageContent = { onBack ->

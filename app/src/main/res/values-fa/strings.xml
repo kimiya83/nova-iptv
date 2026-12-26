@@ -342,4 +342,34 @@
     <string name="remote_zap_instant">تغییر کانال فوری</string>
     <string name="remote_zap_preview">تغییر کانال با پیش‌نمایش</string>
     <string name="remote_zap_title">دکمه‌های Channel Up / Down</string>
+
+    <string name="bulk_edit_checked">انتخاب‌شده</string>
+    <string name="bulk_edit_choose_engine">انتخاب موتور پخش</string>
+    <string name="bulk_edit_deselect_all">عدم انتخاب همه</string>
+    <string name="bulk_edit_engine_default">پیش‌فرض</string>
+    <string name="bulk_edit_engine_dialog_title">انتخاب موتور پخش برای %1$d مورد</string>
+    <string name="bulk_edit_engine_updated">موتور پخش %1$d مورد تنظیم شد: %2$s</string>
+    <string name="bulk_edit_favorites">موارد دلخواه</string>
+    <string name="bulk_edit_favorites_added">%1$d کانال به موارد دلخواه اضافه شد</string>
+    <string name="bulk_edit_filter_all">همه دسته‌ها</string>
+    <string name="bulk_edit_move">جابجایی</string>
+    <string name="bulk_edit_move_bottom">انتقال به انتهای لیست</string>
+    <string name="bulk_edit_move_dialog_title">جابجایی %1$d مورد انتخاب‌شده</string>
+    <string name="bulk_edit_move_down">یک پله پایین</string>
+    <string name="bulk_edit_move_precise">انتخاب موقعیت دقیق…</string>
+    <string name="bulk_edit_move_to_category">انتقال به دسته دیگر</string>
+    <string name="bulk_edit_move_to_category_title">انتقال %1$d مورد به…</string>
+    <string name="bulk_edit_move_top">انتقال به ابتدای لیست</string>
+    <string name="bulk_edit_move_up">یک پله بالا</string>
+    <string name="bulk_edit_moved_channels">%1$d کانال به «%2$s» منتقل شد</string>
+    <string name="bulk_edit_new_category">دسته جدید…</string>
+    <string name="bulk_edit_order_updated">ترتیب لیست به‌روز شد</string>
+    <string name="bulk_edit_select_all">انتخاب همه</string>
+    <string name="bulk_edit_select_first">ابتدا حداقل یک مورد را تیک بزنید</string>
+    <string name="bulk_edit_subtitle">%1$s · %2$d مورد · %3$d انتخاب‌شده</string>
+    <string name="bulk_edit_tab_categories">دسته‌ها</string>
+    <string name="bulk_edit_tab_channels">کانال‌ها</string>
+    <string name="bulk_edit_tag_hidden">پنهان</string>
+    <string name="bulk_edit_title">ویرایش کانال و دسته</string>
+    <string name="bulk_edit_unchecked">انتخاب‌نشده</string>
 </resources>

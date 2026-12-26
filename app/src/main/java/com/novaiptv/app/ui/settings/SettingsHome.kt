@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
@@ -93,6 +94,7 @@ val settingsTiles: List<SettingsTile> = listOf(
     SettingsTile("appearance", "ظاهر برنامه", "Appearance", Icons.Filled.Palette, inSimpleMode = true),
     SettingsTile("language", "زبان و منطقه", "Language & Region", Icons.Filled.Language, inSimpleMode = true),
     SettingsTile("channels", "مدیریت کانال‌ها", "Channel Management", Icons.Filled.Tv),
+    SettingsTile("channel_editor", "ویرایش کانال و دسته", "Edit Channels & Categories", Icons.Filled.Edit, isNew = true),
     SettingsTile("playlists", "مدیریت لیست‌ها", "Playlist Management", Icons.AutoMirrored.Filled.PlaylistAdd, inSimpleMode = true),
     SettingsTile("network", "اشتراک و شبکه", "Account & Network", Icons.Filled.Wifi, inSimpleMode = true),
     SettingsTile("performance", "عملکرد و سرعت", "Performance", Icons.Filled.Speed),
@@ -116,6 +118,7 @@ fun SettingsHost(
     onExit: () -> Unit,
     languageContent: @Composable (onBack: () -> Unit) -> Unit,
     channelManagementContent: @Composable (onBack: () -> Unit) -> Unit,
+    channelEditorContent: @Composable (onBack: () -> Unit) -> Unit = channelManagementContent,
     onOpenPlaylists: () -> Unit,
     onOpenGuide: () -> Unit,
     onOpenSports: () -> Unit,
@@ -140,6 +143,9 @@ fun SettingsHost(
     } else if (tile.id == "channels") {
         BackHandler { current = null }
         channelManagementContent { current = null }
+    } else if (tile.id == "channel_editor") {
+        BackHandler { current = null }
+        channelEditorContent { current = null }
     } else if (tile.id == "playback") {
         BackHandler { current = null }
         PlaybackSettingsScreen()
