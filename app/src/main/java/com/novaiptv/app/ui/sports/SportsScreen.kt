@@ -87,10 +87,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-private const val TAB_CHANNELS = 0
-private const val TAB_SCHEDULE = 1
-private const val TAB_MATCHES = 2
-private const val TAB_ONLINE = 3
+private const val TAB_OVERVIEW = 0
+private const val TAB_CHANNELS = 1
+private const val TAB_SCHEDULE = 2
+private const val TAB_MATCHES = 3
+private const val TAB_ONLINE = 4
 
 private class SportItem(
     val index: Int,
@@ -113,7 +114,7 @@ fun SportsScreen(
 ) {
     val context = LocalContext.current
     val epgState by epgRepository.state.collectAsState()
-    var tab by rememberSaveable { mutableIntStateOf(TAB_CHANNELS) }
+    var tab by rememberSaveable { mutableIntStateOf(TAB_OVERVIEW) }
     var reload by remember { mutableIntStateOf(0) }
     var sportsChannels by remember { mutableStateOf<List<Channel>?>(null) }
     var channelError by remember { mutableStateOf<String?>(null) }
@@ -151,7 +152,7 @@ fun SportsScreen(
     }
 
     LaunchedEffect(tab, reload) {
-        if (tab == TAB_ONLINE) {
+        if (tab == TAB_ONLINE || tab == TAB_OVERVIEW) {
             onlineLoading = true
             onlineError = null
             val enabledSports = SportsProvidersPrefs.selectedSports(context)
@@ -228,6 +229,11 @@ fun SportsScreen(
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             TabChip(
+                text = stringResource(R.string.sports_tab_overview),
+                selected = tab == TAB_OVERVIEW,
+                onClick = { tab = TAB_OVERVIEW }
+            )
+            TabChip(
                 text = stringResource(R.string.sports_tab_channels),
                 selected = tab == TAB_CHANNELS,
                 onClick = { tab = TAB_CHANNELS }
@@ -255,6 +261,15 @@ fun SportsScreen(
         val err = channelError
         val list = sportsChannels
         when {
+            tab == TAB_OVERVIEW -> SportsOverview(
+                channelCount = list?.size ?: 0,
+                onlineMatches = onlineMatches,
+                onlineLoading = onlineLoading,
+                onChannels = { tab = TAB_CHANNELS },
+                onLiveScores = { tab = TAB_ONLINE },
+                onSchedule = { tab = TAB_SCHEDULE },
+                onToday = { tab = TAB_MATCHES }
+            )
             tab == TAB_ONLINE -> NetworkMatchesTab(onlineMatches, onlineLoading, onlineError)
             err != null -> Message(err, isError = true)
             list == null -> Loading()
@@ -267,6 +282,83 @@ fun SportsScreen(
                 onChannelClick = onChannelClick
             )
         }
+    }
+}
+
+@Composable
+private fun SportsOverview(
+    channelCount: Int,
+    onlineMatches: List<SportsMatch>,
+    onlineLoading: Boolean,
+    onChannels: () -> Unit,
+    onLiveScores: () -> Unit,
+    onSchedule: () -> Unit,
+    onToday: () -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(22.dp))
+                .background(NovaBackgroundElevated)
+                .padding(22.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(stringResource(R.string.sports_center_title), color = NovaCyanBright, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.sports_center_subtitle), color = NovaTextPrimary, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.sports_center_description), color = NovaTextSecondary, fontSize = 13.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OverviewMetric(stringResource(R.string.sports_metric_channels), channelCount.toString(), Modifier.weight(1f), onChannels)
+                OverviewMetric(stringResource(R.string.sports_metric_scores), if (onlineLoading) "…" else onlineMatches.size.toString(), Modifier.weight(1f), onLiveScores)
+            }
+        }
+        Text(stringResource(R.string.sports_center_sections), color = NovaTextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            OverviewAction("⚽", stringResource(R.string.sports_tab_online), stringResource(R.string.sports_action_scores_desc), Modifier.weight(1f), onLiveScores)
+            OverviewAction("📅", stringResource(R.string.sports_tab_schedule), stringResource(R.string.sports_action_schedule_desc), Modifier.weight(1f), onSchedule)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            OverviewAction("🏆", stringResource(R.string.sports_tab_matches), stringResource(R.string.sports_action_today_desc), Modifier.weight(1f), onToday)
+            OverviewAction("📺", stringResource(R.string.sports_tab_channels), stringResource(R.string.sports_action_channels_desc), Modifier.weight(1f), onChannels)
+        }
+        if (onlineMatches.isNotEmpty()) {
+            Text(stringResource(R.string.sports_center_latest), color = NovaTextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            onlineMatches.take(3).forEach { match ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                        .background(NovaSurface).padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(match.competition.ifBlank { match.sport.uppercase() }, color = NovaTextSecondary, fontSize = 11.sp)
+                        Text("${match.homeTeam}  –  ${match.awayTeam}", color = NovaTextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Text(if (match.homeScore != null || match.awayScore != null) "${match.homeScore ?: "–"} : ${match.awayScore ?: "–"}" else match.status, color = NovaCyanBright, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OverviewMetric(label: String, value: String, modifier: Modifier, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    Column(modifier = modifier.novaFocusSurface(interactionSource = source, shape = RoundedCornerShape(14.dp), unfocusedContainerColor = NovaSurface, onClick = onClick).padding(13.dp)) {
+        Text(value, color = NovaCyanBright, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = NovaTextSecondary, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun OverviewAction(icon: String, title: String, subtitle: String, modifier: Modifier, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    Column(modifier = modifier.novaFocusSurface(interactionSource = source, shape = RoundedCornerShape(16.dp), unfocusedContainerColor = NovaSurface, onClick = onClick).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(icon, fontSize = 22.sp)
+        Text(title, color = NovaTextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        Text(subtitle, color = NovaTextSecondary, fontSize = 11.sp, maxLines = 2)
     }
 }
 
