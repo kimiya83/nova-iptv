@@ -78,30 +78,38 @@ class OpenLigaDbProvider : SportsDataProvider {
             }
             val array = JSONArray(body)
             (0 until array.length()).mapNotNull { index ->
-                val item = array.optJSONObject(index) ?: return@mapNotNull null
-                val home = item.optJSONObject("Team1")?.optString("TeamName").orEmpty()
-                val away = item.optJSONObject("Team2")?.optString("TeamName").orEmpty()
+                // Lower-case the keys so both camelCase and PascalCase payloads are read.
+                val item = array.optJSONObject(index)?.lowerKeys() ?: return@mapNotNull null
+                val home = item.optJSONObject("team1")?.lowerKeys()?.optString("teamname").orEmpty()
+                val away = item.optJSONObject("team2")?.lowerKeys()?.optString("teamname").orEmpty()
                 if (home.isBlank() || away.isBlank()) return@mapNotNull null
-                val resultList = item.optJSONArray("MatchResults")
-                val result = if (resultList != null && resultList.length() > 0) {
-                    resultList.optJSONObject(resultList.length() - 1)
-                } else null
+                val resultList = item.optJSONArray("matchresults")
+                val results = (0 until (resultList?.length() ?: 0))
+                    .mapNotNull { resultList?.optJSONObject(it)?.lowerKeys() }
+                // Type 2 is the full-time result; otherwise take the latest entry.
+                val result = results.firstOrNull { it.optInt("resulttypeid") == 2 }
+                    ?: results.maxByOrNull { it.optInt("resultorderid") }
                 SportsMatch(
                     providerId = id.id,
-                    providerMatchId = item.optString("MatchID"),
+                    providerMatchId = item.optString("matchid"),
                     sport = "football",
-                    competition = item.optJSONObject("LeagueName")?.optString("LeagueName")
-                        ?: item.optString("LeagueName", "Bundesliga"),
+                    competition = item.optString("leaguename", "Bundesliga"),
                     homeTeam = home,
                     awayTeam = away,
-                    kickoffUtcMillis = parseDate(item.optString("MatchDateTimeUTC")),
-                    homeScore = result?.let { it.optInt("PointsTeam1").takeUnless { _ -> it.isNull("PointsTeam1") } },
-                    awayScore = result?.let { it.optInt("PointsTeam2").takeUnless { _ -> it.isNull("PointsTeam2") } },
-                    status = if (item.optBoolean("MatchIsFinished")) "finished" else "scheduled"
+                    kickoffUtcMillis = parseDate(item.optString("matchdatetimeutc")),
+                    homeScore = result?.intAt("pointsteam1"),
+                    awayScore = result?.intAt("pointsteam2"),
+                    status = if (item.optBoolean("matchisfinished")) "finished" else "scheduled"
                 )
             }
         }
     }
+}
+
+private fun JSONObject.lowerKeys(): JSONObject {
+    val copy = JSONObject()
+    keys().forEach { copy.put(it.lowercase(), get(it)) }
+    return copy
 }
 
 private fun JSONObject.stringAt(vararg keys: String): String {

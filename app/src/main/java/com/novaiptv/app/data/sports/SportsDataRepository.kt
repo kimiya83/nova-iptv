@@ -34,7 +34,7 @@ class SportsDataRepository(context: Context) {
         }
         if (collected.isEmpty() && errors.isNotEmpty()) return Result.failure(errors.first())
         val selectedLeagues = SportsProvidersPrefs.selectedLeagues(appContext)
-        val leagueFiltered = if (selectedLeagues.isEmpty()) collected else {
+        val leagueFiltered = if (key != "football" || selectedLeagues.isEmpty()) collected else {
             val aliases = mapOf(
                 "eng.1" to listOf("premier league", "england"),
                 "esp.1" to listOf("la liga", "laliga", "spain"),
