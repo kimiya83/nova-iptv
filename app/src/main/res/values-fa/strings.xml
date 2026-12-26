@@ -155,4 +155,17 @@
         <item quantity="one">%1$s روز باقی‌مانده</item>
         <item quantity="other">%1$s روز باقی‌مانده</item>
     </plurals>
+
+    <string name="sports_tab_overview">نمای کلی</string>
+    <string name="sports_center_title">NOVA SPORTS</string>
+    <string name="sports_center_subtitle">مرکز جامع ورزش</string>
+    <string name="sports_center_description">نتایج زنده، کانال‌های ورزشی و برنامه مسابقات</string>
+    <string name="sports_metric_channels">کانال ورزشی</string>
+    <string name="sports_metric_scores">مسابقه آنلاین</string>
+    <string name="sports_center_sections">بخش‌های ورزشی</string>
+    <string name="sports_action_scores_desc">نتایج و امتیازهای آنلاین</string>
+    <string name="sports_action_schedule_desc">برنامه پخش مسابقات</string>
+    <string name="sports_action_today_desc">مسابقات امروز در تلویزیون</string>
+    <string name="sports_action_channels_desc">تماشای کانال‌های ورزشی</string>
+    <string name="sports_center_latest">آخرین نتایج</string>
 </resources>

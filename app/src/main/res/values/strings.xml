@@ -155,4 +155,17 @@
         <item quantity="one">%1$s day left</item>
         <item quantity="other">%1$s days left</item>
     </plurals>
+
+    <string name="sports_tab_overview">Overview</string>
+    <string name="sports_center_title">NOVA SPORTS</string>
+    <string name="sports_center_subtitle">Your sports, in one place</string>
+    <string name="sports_center_description">Live scores, TV channels and match schedules.</string>
+    <string name="sports_metric_channels">Sports channels</string>
+    <string name="sports_metric_scores">Online matches</string>
+    <string name="sports_center_sections">Explore Sports</string>
+    <string name="sports_action_scores_desc">Live results and scores</string>
+    <string name="sports_action_schedule_desc">Upcoming broadcasts</string>
+    <string name="sports_action_today_desc">Today on sports TV</string>
+    <string name="sports_action_channels_desc">Watch sports channels</string>
+    <string name="sports_center_latest">Latest scores</string>
 </resources>
