@@ -1,7 +1,8 @@
 package com.novaiptv.app.ui.settings
 
+import androidx.compose.runtime.LaunchedEffect
+import com.novaiptv.app.ui.components.tvFocusHighlight
 import androidx.compose.foundation.background
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -55,6 +56,8 @@ fun SportsProvidersSettingsScreen(onBack: () -> Unit) {
     var selectedLeagues by remember { mutableStateOf(SportsProvidersPrefs.selectedLeagues(context)) }
     val backFocus = remember { FocusRequester() }
 
+    LaunchedEffect(Unit) { runCatching { backFocus.requestFocus() } }
+
     Column(Modifier.fillMaxSize().background(NovaBackground).verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             NovaPillButton(icon = Icons.AutoMirrored.Outlined.ArrowBack, text = "بازگشت", onClick = onBack, modifier = Modifier.focusRequester(backFocus))
@@ -63,7 +66,7 @@ fun SportsProvidersSettingsScreen(onBack: () -> Unit) {
         Text("روش استفاده از ارائه‌دهنده‌ها", color = NovaTextPrimary, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             Mode.values().forEach { option ->
-                Button(onClick = { mode = option; SportsProvidersPrefs.setMode(context, option) }, colors = ButtonDefaults.buttonColors(containerColor = if (mode == option) NovaCyanBright else NovaBackgroundElevated, contentColor = if (mode == option) Color.Black else NovaTextPrimary), shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f).focusable()) {
+                Button(onClick = { mode = option; SportsProvidersPrefs.setMode(context, option) }, colors = ButtonDefaults.buttonColors(containerColor = if (mode == option) NovaCyanBright else NovaBackgroundElevated, contentColor = if (mode == option) Color.Black else NovaTextPrimary), shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f).tvFocusHighlight(RoundedCornerShape(12.dp))) {
                     Text(when (option) { Mode.AUTOMATIC -> "خودکار"; Mode.ALL_PROVIDERS -> "همه منابع"; Mode.MANUAL -> "دستی" }, fontSize = 12.sp)
                 }
             }
@@ -72,7 +75,7 @@ fun SportsProvidersSettingsScreen(onBack: () -> Unit) {
         Text("ارائه‌دهنده‌ها", color = NovaTextPrimary, fontWeight = FontWeight.Bold)
         Provider.values().forEach { provider ->
             val checked = provider in enabled
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(NovaBackgroundElevated).padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(NovaBackgroundElevated).tvFocusHighlight().padding(horizontal = 14.dp, vertical = 10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(provider.title, color = NovaTextPrimary, fontWeight = FontWeight.SemiBold)
@@ -87,7 +90,7 @@ fun SportsProvidersSettingsScreen(onBack: () -> Unit) {
         }
         Text("رشته‌های ورزشی", color = NovaTextPrimary, fontWeight = FontWeight.Bold)
         listOf("football" to "فوتبال", "basketball" to "بسکتبال", "cricket" to "کریکت", "tennis" to "تنیس").forEach { (id, label) ->
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().tvFocusHighlight().padding(horizontal = 14.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(label, color = NovaTextPrimary, modifier = Modifier.weight(1f))
                 Switch(checked = id in selectedSports, onCheckedChange = { checked ->
                     selectedSports = if (checked) selectedSports + id else selectedSports - id
@@ -98,7 +101,7 @@ fun SportsProvidersSettingsScreen(onBack: () -> Unit) {
         Text("لیگ‌های فوتبال", color = NovaTextPrimary, fontWeight = FontWeight.Bold)
         Text("اگر هیچ لیگی انتخاب نشود، همه لیگ‌های در دسترس نمایش داده می‌شوند.", color = NovaTextSecondary, fontSize = 11.sp)
         listOf("eng.1" to "Premier League", "esp.1" to "La Liga", "ger.1" to "Bundesliga", "ita.1" to "Serie A", "fra.1" to "Ligue 1", "uefa.champions" to "UEFA Champions League").forEach { (id, label) ->
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().tvFocusHighlight().padding(horizontal = 14.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(label, color = NovaTextPrimary, modifier = Modifier.weight(1f))
                 Switch(checked = id in selectedLeagues, onCheckedChange = { checked ->
                     selectedLeagues = if (checked) selectedLeagues + id else selectedLeagues - id
@@ -108,9 +111,9 @@ fun SportsProvidersSettingsScreen(onBack: () -> Unit) {
         }
         Text("به‌روزرسانی", color = NovaTextPrimary, fontWeight = FontWeight.Bold)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(onClick = { refresh = (refresh - 30).coerceAtLeast(30); SportsProvidersPrefs.setRefreshSeconds(context, refresh) }, colors = ButtonDefaults.buttonColors(containerColor = NovaBackgroundElevated)) { Text("−", color = NovaTextPrimary) }
+            Button(onClick = { refresh = (refresh - 30).coerceAtLeast(30); SportsProvidersPrefs.setRefreshSeconds(context, refresh) }, colors = ButtonDefaults.buttonColors(containerColor = NovaBackgroundElevated), modifier = Modifier.tvFocusHighlight(RoundedCornerShape(24.dp))) { Text("−", color = NovaTextPrimary) }
             Text("هر $refresh ثانیه", color = NovaTextPrimary, fontWeight = FontWeight.Bold)
-            Button(onClick = { refresh = (refresh + 30).coerceAtMost(600); SportsProvidersPrefs.setRefreshSeconds(context, refresh) }, colors = ButtonDefaults.buttonColors(containerColor = NovaBackgroundElevated)) { Text("+", color = NovaTextPrimary) }
+            Button(onClick = { refresh = (refresh + 30).coerceAtMost(600); SportsProvidersPrefs.setRefreshSeconds(context, refresh) }, colors = ButtonDefaults.buttonColors(containerColor = NovaBackgroundElevated), modifier = Modifier.tvFocusHighlight(RoundedCornerShape(24.dp))) { Text("+", color = NovaTextPrimary) }
         }
         Spacer(Modifier.height(2.dp))
         Text("ورزش‌ها: همه رشته‌های پشتیبانی‌شده | طرح سرویس: رایگان", color = NovaTextSecondary, fontSize = 12.sp)
