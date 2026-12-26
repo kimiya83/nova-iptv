@@ -1,5 +1,7 @@
 package com.novaiptv.app.ui.player
 
+import com.novaiptv.app.navigation.colorActionFor
+import com.novaiptv.app.data.remote.ColorButtonAction
 import com.novaiptv.app.player.RemotePrefs
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import android.net.TrafficStats
@@ -482,7 +484,6 @@ fun PlayerScreen(
         when (remoteSettings.longPressOkAction) {
             LongPressOkAction.TOGGLE_FAVORITE -> {
                 onToggleFavorite(channelIndex)
-                toast("علاقه‌مندی تغییر کرد", "Favorite updated")
             }
             LongPressOkAction.SHOW_CHANNEL_INFO -> pokeHud()
             LongPressOkAction.LOCK_CHANNEL ->
@@ -509,6 +510,12 @@ fun PlayerScreen(
                     val heldMs = e.nativeKeyEvent.eventTime - e.nativeKeyEvent.downTime
                     if (heldMs >= remoteSettings.longPressSensitivity.durationMs) onOkLongPress()
                     else onOkShortPress()
+                    return@onKeyEvent true
+                }
+                if (e.type == KeyEventType.KeyDown &&
+                    colorActionFor(e.nativeKeyEvent.keyCode, remoteSettings) == ColorButtonAction.INFO
+                ) {
+                    pokeHud()
                     return@onKeyEvent true
                 }
                 handlePlayerKeyEvent(
