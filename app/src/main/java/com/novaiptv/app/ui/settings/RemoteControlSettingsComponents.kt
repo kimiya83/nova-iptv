@@ -445,6 +445,7 @@ internal fun longPressOkLabelRes(action: LongPressOkAction): Int = when (action)
     LongPressOkAction.TOGGLE_FAVORITE -> R.string.remote_long_ok_favorite
     LongPressOkAction.LOCK_CHANNEL -> R.string.remote_long_ok_lock
     LongPressOkAction.SHOW_CHANNEL_INFO -> R.string.remote_long_ok_info
+    LongPressOkAction.QUICK_MENU -> R.string.remote_long_ok_menu
 }
 
 @StringRes

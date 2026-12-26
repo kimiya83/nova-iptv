@@ -617,6 +617,7 @@ internal fun MainActivity.AppNavGraph(
                             }
                         }
                     },
+                    onQuickNavigate = { currentScreen = it },
                     onChannelChanged = { index ->
                         queue.getOrNull(index)?.let { item ->
                             // Survives Activity re-creation.

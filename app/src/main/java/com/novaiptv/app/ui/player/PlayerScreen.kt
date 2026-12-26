@@ -1,5 +1,8 @@
 package com.novaiptv.app.ui.player
 
+import com.novaiptv.app.ui.components.NovaChoiceDialog
+import com.novaiptv.app.ui.components.ChoiceOption
+import com.novaiptv.app.navigation.Screen
 import com.novaiptv.app.navigation.colorActionFor
 import com.novaiptv.app.data.remote.ColorButtonAction
 import com.novaiptv.app.player.RemotePrefs
@@ -90,7 +93,7 @@ fun PlayerScreen(
 }
 
 @Composable
-fun PlayerScreen(
+internal fun PlayerScreen(
     channels: List<PlayerChannel>,
     startIndex: Int = 0,
     onChannelChanged: (Int) -> Unit = {},
@@ -99,7 +102,8 @@ fun PlayerScreen(
     epgPrograms: (Int) -> List<EpgProgram> = { emptyList() },
     epgVersionKey: Any? = null,
     isFavorite: (Int) -> Boolean = { false },
-    onToggleFavorite: (Int) -> Unit = {}
+    onToggleFavorite: (Int) -> Unit = {},
+    onQuickNavigate: (Screen) -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -458,6 +462,7 @@ fun PlayerScreen(
     // OK is acted on at key release, so a short and a long press can be told apart.
     var okPressed by remember { mutableStateOf(false) }
     var paused by remember { mutableStateOf(false) }
+    var showQuickMenu by remember { mutableStateOf(false) }
     LaunchedEffect(channelIndex, sourceIndex, backend, playToken) { paused = false }
 
     fun toast(fa: String, en: String) {
@@ -486,6 +491,7 @@ fun PlayerScreen(
                 onToggleFavorite(channelIndex)
             }
             LongPressOkAction.SHOW_CHANNEL_INFO -> pokeHud()
+            LongPressOkAction.QUICK_MENU -> showQuickMenu = true
             LongPressOkAction.LOCK_CHANNEL ->
                 toast("قفل کانال هنوز پشتیبانی نمی‌شود", "Channel lock is not supported yet")
         }
@@ -656,6 +662,27 @@ fun PlayerScreen(
         }
 
         BrightnessIndicator(brightness)
+    }
+
+    if (showQuickMenu) {
+        fun item(fa: String, en: String, action: () -> Unit) =
+            ChoiceOption(if (isPersian) fa else en, action)
+        NovaChoiceDialog(
+            title = if (isPersian) "منوی سریع" else "Quick menu",
+            options = listOf(
+                item("علاقه‌مندی (افزودن / حذف)", "Add / remove favorite") { onToggleFavorite(channelIndex) },
+                item("کیفیت پخش", "Quality") { pokeHud(); activeDialog = PlayerDialog.QUALITY },
+                item("صدا", "Audio") { pokeHud(); activeDialog = PlayerDialog.AUDIO },
+                item("زیرنویس", "Subtitles") { pokeHud(); activeDialog = PlayerDialog.SUBTITLES },
+                item("موتور پخش", "Player engine") { pokeHud(); activeDialog = PlayerDialog.ENGINE },
+                item("لیست کانال‌ها", "Channel list") { onQuickNavigate(Screen.CHANNELS) },
+                item("جست‌وجو", "Search") { onQuickNavigate(Screen.SEARCH) },
+                item("ورزش", "Sports") { onQuickNavigate(Screen.SPORTS) },
+                item("تاریخچه", "History") { onQuickNavigate(Screen.HISTORY) },
+                item("تنظیمات", "Settings") { onQuickNavigate(Screen.SETTINGS) }
+            ),
+            onDismiss = { showQuickMenu = false }
+        )
     }
 
     PlayerActiveDialog(

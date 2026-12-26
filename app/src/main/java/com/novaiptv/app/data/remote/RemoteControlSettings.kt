@@ -40,7 +40,8 @@ enum class ChannelZapBehavior {
 enum class LongPressOkAction {
     TOGGLE_FAVORITE,
     LOCK_CHANNEL,
-    SHOW_CHANNEL_INFO;
+    SHOW_CHANNEL_INFO,
+    QUICK_MENU;
 
     companion object {
         fun fromName(raw: String?): LongPressOkAction =

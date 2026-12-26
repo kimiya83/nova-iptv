@@ -302,6 +302,7 @@
     <string name="remote_long_ok_desc">Action triggered when holding down the OK / Select button</string>
     <string name="remote_long_ok_favorite">Add / remove favorite</string>
     <string name="remote_long_ok_info">Show channel info</string>
+    <string name="remote_long_ok_menu">Quick menu</string>
     <string name="remote_long_ok_lock">Lock channel</string>
     <string name="remote_long_ok_title">Long press on OK</string>
     <string name="remote_long_press_long">Long (1.5 s)</string>

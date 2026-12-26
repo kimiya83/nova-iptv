@@ -302,6 +302,7 @@
     <string name="remote_long_ok_desc">عملیاتی که با نگه‌داشتن دکمه OK انجام می‌شود</string>
     <string name="remote_long_ok_favorite">افزودن / حذف از علاقه‌مندی‌ها</string>
     <string name="remote_long_ok_info">نمایش اطلاعات کانال</string>
+    <string name="remote_long_ok_menu">منوی سریع</string>
     <string name="remote_long_ok_lock">قفل کردن کانال</string>
     <string name="remote_long_ok_title">نگه‌داشتن طولانی روی OK</string>
     <string name="remote_long_press_long">بلند (۱.۵ ثانیه)</string>
