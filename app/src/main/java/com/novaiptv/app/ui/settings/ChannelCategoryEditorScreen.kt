@@ -68,8 +68,10 @@ import com.novaiptv.app.data.Channel
 import com.novaiptv.app.data.ChannelEditsStore
 import com.novaiptv.app.data.ChannelRepository
 import com.novaiptv.app.data.PlaylistEdits
+import com.novaiptv.app.data.SelectionPriority
 import com.novaiptv.app.data.playlist.PlaylistRepository
 import com.novaiptv.app.data.user.UserDataRepository
+import com.novaiptv.app.player.PlayerBackend
 import com.novaiptv.app.ui.channels.ChannelMoveDialog
 import com.novaiptv.app.ui.channels.NewCategoryDialog
 import com.novaiptv.app.ui.components.NovaChoiceDialog
@@ -118,8 +120,9 @@ fun ChannelCategoryEditorScreen(
 
     var mode by remember { mutableStateOf(BulkEditMode.CHANNELS) }
     var selectedCategoryFilter by remember { mutableStateOf<String?>(null) }
-    var selectedUrls by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var selectedGroups by remember { mutableStateOf<Set<String>>(emptySet()) }
+    // ترتیب دقیق تیک‌زدن کاربر حفظ می‌شود (اولین مورد = بالاترین اولویت)
+    var selectedUrls by remember { mutableStateOf<List<String>>(emptyList()) }
+    var selectedGroups by remember { mutableStateOf<List<String>>(emptyList()) }
     var reloadTick by remember { mutableIntStateOf(0) }
     var loadState by remember { mutableStateOf<BulkLoadState>(BulkLoadState.Loading) }
     var undo by remember { mutableStateOf<UndoState?>(null) }
@@ -129,6 +132,7 @@ fun ChannelCategoryEditorScreen(
     var showCategoryTargetDialog by remember { mutableStateOf(false) }
     var showNewCategoryDialog by remember { mutableStateOf(false) }
     var showEngineDialog by remember { mutableStateOf(false) }
+    var pendingCategoryEngine by remember { mutableStateOf<Pair<List<String>, PlayerBackend?>?>(null) }
 
     LaunchedEffect(playlistId, reloadTick) {
         val target = playlist
@@ -170,15 +174,19 @@ fun ChannelCategoryEditorScreen(
         if (edits.channelOrder.isEmpty()) {
             sortedByGroup
         } else {
+            // کانال‌های دارای ترتیب شخصی همیشه بالاتر از کانال‌های جدید/بدون ترتیب قرار می‌گیرند
             val reordered = ArrayList(sortedByGroup)
             for ((group, urls) in edits.channelOrder) {
                 val rank = HashMap<String, Int>()
-                urls.forEachIndexed { i, u -> rank[u] = i }
-                val slots = sortedByGroup.indices.filter {
-                    sortedByGroup[it].group == group && sortedByGroup[it].url in rank
-                }
-                val sortedSlots = slots.map { sortedByGroup[it] }.sortedBy { rank[it.url] }
-                slots.forEachIndexed { i, slot -> reordered[slot] = sortedSlots[i] }
+                urls.forEachIndexed { i, u -> if (u !in rank) rank[u] = i }
+                val groupSlots = sortedByGroup.indices.filter { reordered[it].group == group }
+                if (groupSlots.size < 2) continue
+                val groupChannels = groupSlots.map { reordered[it] }
+                val ordered = groupChannels.filter { it.url in rank }.sortedBy { rank[it.url] }
+                if (ordered.isEmpty()) continue
+                val unordered = groupChannels.filter { it.url !in rank }
+                val merged = ordered + unordered
+                groupSlots.forEachIndexed { i, slot -> reordered[slot] = merged[i] }
             }
             reordered
         }
@@ -208,7 +216,25 @@ fun ChannelCategoryEditorScreen(
         else favorites.filter { it.playlistId == playlistId }.mapTo(HashSet()) { it.url }
     }
 
-    val activeSelectionCount = if (mode == BulkEditMode.CHANNELS) selectedUrls.size else selectedGroups.size
+    fun effectiveSelectedChannels(): List<Channel> {
+        val focusedGroup = if (mode == BulkEditMode.CHANNELS) selectedCategoryFilter else null
+        return SelectionPriority.expandSelectedChannels(
+            selectedOrderedUrls = selectedUrls,
+            selectedOrderedGroups = selectedGroups,
+            allChannels = effectiveChannels,
+            focusedGroup = focusedGroup
+        )
+    }
+
+    val activeSelectionCount = if (mode == BulkEditMode.CHANNELS) {
+        if (selectedCategoryFilter != null && selectedUrls.isNotEmpty()) {
+            selectedUrls.size
+        } else if (selectedGroups.isNotEmpty() || selectedUrls.isNotEmpty()) {
+            if (selectedUrls.isNotEmpty()) selectedUrls.size else selectedGroups.size
+        } else 0
+    } else {
+        selectedGroups.size
+    }
     val totalCount = if (mode == BulkEditMode.CHANNELS) shownChannels.size else categories.size
 
     fun mutate(message: String, transform: (PlaylistEdits) -> PlaylistEdits) {
@@ -220,29 +246,34 @@ fun ChannelCategoryEditorScreen(
     fun moveToCategory(targetGroup: String) {
         val cleanTarget = targetGroup.trim()
         if (cleanTarget.isEmpty()) return
-        if (mode == BulkEditMode.CHANNELS) {
-            val urls = selectedUrls
-            if (urls.isEmpty()) return
-            mutate(context.getString(R.string.bulk_edit_moved_channels, urls.size, cleanTarget)) { current ->
-                val map = current.movedTo.toMutableMap()
-                for (url in urls) {
-                    if (rawByUrl[url]?.group == cleanTarget) map.remove(url) else map[url] = cleanTarget
-                }
-                current.copy(movedTo = map)
-            }
-            selectedUrls = emptySet()
+        val expanded = effectiveSelectedChannels()
+        val targets = if (mode == BulkEditMode.CATEGORIES) {
+            expanded.filter { it.group != cleanTarget }
         } else {
-            val groupsToMove = selectedGroups - cleanTarget
-            if (groupsToMove.isEmpty()) return
-            val urls = effectiveChannels.filter { it.group in groupsToMove }.map { it.url }.toSet()
-            mutate(context.getString(R.string.bulk_edit_moved_channels, urls.size, cleanTarget)) { current ->
-                val map = current.movedTo.toMutableMap()
-                for (url in urls) {
-                    if (rawByUrl[url]?.group == cleanTarget) map.remove(url) else map[url] = cleanTarget
-                }
-                current.copy(movedTo = map)
+            expanded
+        }
+        if (targets.isEmpty()) return
+        val movedUrlsInOrder = targets.map { it.url }.distinct()
+        val existingTargetUrls = effectiveChannels.filter { it.group == cleanTarget }.map { it.url }
+
+        mutate(context.getString(R.string.bulk_edit_moved_channels, movedUrlsInOrder.size, cleanTarget)) { current ->
+            val map = current.movedTo.toMutableMap()
+            for (url in movedUrlsInOrder) {
+                if (rawByUrl[url]?.group == cleanTarget) map.remove(url) else map[url] = cleanTarget
             }
-            selectedGroups = emptySet()
+            val orderMap = current.channelOrder.toMutableMap()
+            orderMap[cleanTarget] = SelectionPriority.mergeIntoDestination(
+                existingTargetUrls = existingTargetUrls,
+                movedUrlsInSelectionOrder = movedUrlsInOrder,
+                placeAtTop = true
+            )
+            current.copy(movedTo = map, channelOrder = orderMap)
+        }
+        if (mode == BulkEditMode.CHANNELS && selectedCategoryFilter != null) {
+            selectedUrls = emptyList()
+        } else {
+            selectedUrls = emptyList()
+            selectedGroups = emptyList()
         }
     }
 
@@ -255,14 +286,21 @@ fun ChannelCategoryEditorScreen(
                 }
             }
         } else {
-            val byGroup = shownChannels.filter { it.url in selectedUrls }.groupBy { it.group }
-            if (byGroup.isEmpty()) return
+            val selectedSet = selectedUrls.toHashSet()
+            val groupsAffected = shownChannels
+                .asSequence()
+                .filter { it.url in selectedSet }
+                .map { it.group }
+                .distinct()
+                .toList()
+            if (groupsAffected.isEmpty()) return
             mutate(context.getString(R.string.bulk_edit_order_updated)) { current ->
                 val orderMap = current.channelOrder.toMutableMap()
-                for ((group, pickedInGroup) in byGroup) {
+                for (group in groupsAffected) {
                     val allGroupUrls = effectiveChannels.filter { it.group == group }.map { it.url }
-                    val pickedUrls = pickedInGroup.mapTo(HashSet()) { it.url }
-                    orderMap[group] = reorderSelectedItems(allGroupUrls, pickedUrls, direction)
+                    val groupUrlSet = allGroupUrls.toHashSet()
+                    val pickedUrlsInOrder = selectedUrls.filter { it in groupUrlSet }
+                    orderMap[group] = reorderSelectedItems(allGroupUrls, pickedUrlsInOrder, direction)
                 }
                 current.copy(channelOrder = orderMap)
             }
@@ -271,11 +309,7 @@ fun ChannelCategoryEditorScreen(
 
     fun addSelectedToFavorites() {
         val pid = playlistId ?: return
-        val targets = if (mode == BulkEditMode.CHANNELS) {
-            shownChannels.filter { it.url in selectedUrls }
-        } else {
-            effectiveChannels.filter { it.group in selectedGroups }
-        }
+        val targets = effectiveSelectedChannels()
         if (targets.isEmpty()) return
         scope.launch {
             val added = userDataRepository.addFavorites(pid, targets)
@@ -363,7 +397,7 @@ fun ChannelCategoryEditorScreen(
     }
 
     if (showCategoryTargetDialog) {
-        val excluded = if (mode == BulkEditMode.CATEGORIES) selectedGroups else emptySet()
+        val excluded = if (mode == BulkEditMode.CATEGORIES) selectedGroups.toSet() else emptySet()
         BulkCategoryTargetDialog(
             title = stringResource(R.string.bulk_edit_move_to_category_title, activeSelectionCount),
             categories = categoryNames.filterNot { it in excluded },
@@ -404,7 +438,7 @@ fun ChannelCategoryEditorScreen(
                     engineLabel(picked)
                 }
                 if (mode == BulkEditMode.CHANNELS) {
-                    val urls = selectedUrls
+                    val urls = selectedUrls.distinct()
                     mutate(context.getString(R.string.bulk_edit_engine_updated, urls.size, engineName)) { current ->
                         val map = current.engineByUrl.toMutableMap()
                         for (url in urls) {
@@ -412,20 +446,69 @@ fun ChannelCategoryEditorScreen(
                         }
                         current.copy(engineByUrl = map)
                     }
-                    selectedUrls = emptySet()
+                    selectedUrls = emptyList()
                 } else {
-                    val groups = selectedGroups
-                    mutate(context.getString(R.string.bulk_edit_engine_updated, groups.size, engineName)) { current ->
-                        val map = current.engineByGroup.toMutableMap()
-                        for (group in groups) {
-                            if (picked == null) map.remove(group) else map[group] = picked.name
+                    val groups = selectedGroups.distinct()
+                    val overrideCount = SelectionPriority.countChannelEngineOverrides(groups, effectiveChannels, edits)
+                    if (overrideCount > 0) {
+                        pendingCategoryEngine = groups to picked
+                    } else {
+                        mutate(context.getString(R.string.bulk_edit_engine_updated, groups.size, engineName)) { current ->
+                            SelectionPriority.applyCategoryEngine(
+                                edits = current,
+                                groups = groups,
+                                allChannels = effectiveChannels,
+                                picked = picked,
+                                overwriteChannelOverrides = false
+                            )
                         }
-                        current.copy(engineByGroup = map)
+                        selectedGroups = emptyList()
                     }
-                    selectedGroups = emptySet()
                 }
             },
             onDismiss = { showEngineDialog = false }
+        )
+    }
+
+    val pendingCatEngine = pendingCategoryEngine
+    if (pendingCatEngine != null) {
+        val (groups, picked) = pendingCatEngine
+        val overrideCount = SelectionPriority.countChannelEngineOverrides(groups, effectiveChannels, edits)
+        val engineName = if (picked == null) {
+            stringResource(R.string.bulk_edit_engine_default)
+        } else {
+            engineLabel(picked)
+        }
+        CategoryEngineOverwriteDialog(
+            overrideCount = overrideCount,
+            engineName = engineName,
+            onKeepChannelOverrides = {
+                mutate(context.getString(R.string.bulk_edit_engine_updated, groups.size, engineName)) { current ->
+                    SelectionPriority.applyCategoryEngine(
+                        edits = current,
+                        groups = groups,
+                        allChannels = effectiveChannels,
+                        picked = picked,
+                        overwriteChannelOverrides = false
+                    )
+                }
+                selectedGroups = emptyList()
+                pendingCategoryEngine = null
+            },
+            onOverwriteAll = {
+                mutate(context.getString(R.string.bulk_edit_engine_updated, groups.size, engineName)) { current ->
+                    SelectionPriority.applyCategoryEngine(
+                        edits = current,
+                        groups = groups,
+                        allChannels = effectiveChannels,
+                        picked = picked,
+                        overwriteChannelOverrides = true
+                    )
+                }
+                selectedGroups = emptyList()
+                pendingCategoryEngine = null
+            },
+            onDismiss = { pendingCategoryEngine = null }
         )
     }
 
@@ -481,6 +564,13 @@ fun ChannelCategoryEditorScreen(
                         ),
                         color = ManageTextSecondary,
                         fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = stringResource(R.string.bulk_edit_priority_hint),
+                        color = ManageCyan.copy(alpha = 0.85f),
+                        fontSize = 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -578,9 +668,15 @@ fun ChannelCategoryEditorScreen(
                                 testTag = "bulk_action_select_all",
                                 onClick = {
                                     if (mode == BulkEditMode.CHANNELS) {
-                                        selectedUrls = shownChannels.mapTo(HashSet()) { it.url }
+                                        selectedUrls = SelectionPriority.selectAllPreservingOrder(
+                                            current = selectedUrls,
+                                            allKeys = shownChannels.map { it.url }
+                                        )
                                     } else {
-                                        selectedGroups = categoryNames.toSet()
+                                        selectedGroups = SelectionPriority.selectAllPreservingOrder(
+                                            current = selectedGroups,
+                                            allKeys = categoryNames
+                                        )
                                     }
                                 }
                             )
@@ -591,9 +687,9 @@ fun ChannelCategoryEditorScreen(
                                 testTag = "bulk_action_deselect_all",
                                 onClick = {
                                     if (mode == BulkEditMode.CHANNELS) {
-                                        selectedUrls = emptySet()
+                                        selectedUrls = emptyList()
                                     } else {
-                                        selectedGroups = emptySet()
+                                        selectedGroups = emptyList()
                                     }
                                 }
                             )
@@ -691,25 +787,27 @@ fun ChannelCategoryEditorScreen(
                                     items = shownChannels,
                                     key = { index, it -> "${it.group}_${it.url}_$index" }
                                 ) { _, channel ->
-                                    val checked = channel.url in selectedUrls
-                                    val engine = parseBackend(edits.engineByUrl[channel.url])
+                                    val orderIndex = selectedUrls.indexOf(channel.url)
+                                    val checked = orderIndex >= 0
+                                    val channelEngine = parseBackend(edits.engineByUrl[channel.url])
+                                    val groupEngine = parseBackend(edits.engineByGroup[channel.group])
                                     val badges = buildList {
                                         if (channel.url in favoriteUrls) add("★")
                                         if (channel.url in edits.hiddenUrls) add(stringResource(R.string.bulk_edit_tag_hidden))
-                                        engine?.let { add(engineShortLabel(it)) }
+                                        when {
+                                            channelEngine != null -> add(engineShortLabel(channelEngine))
+                                            groupEngine != null -> add("↳ ${engineShortLabel(groupEngine)}")
+                                        }
                                     }
                                     BulkSelectableRow(
                                         title = channel.name,
                                         subtitle = channel.group,
                                         badge = badges.joinToString(" • ").ifEmpty { null },
                                         checked = checked,
+                                        orderNumber = if (checked) orderIndex + 1 else null,
                                         testTag = "bulk_channel_row_${channel.name}",
                                         onToggle = {
-                                            selectedUrls = if (checked) {
-                                                selectedUrls - channel.url
-                                            } else {
-                                                selectedUrls + channel.url
-                                            }
+                                            selectedUrls = SelectionPriority.toggleOrdered(selectedUrls, channel.url)
                                         }
                                     )
                                 }
@@ -728,7 +826,8 @@ fun ChannelCategoryEditorScreen(
                                     items = categories,
                                     key = { it.first }
                                 ) { (catName, count) ->
-                                    val checked = catName in selectedGroups
+                                    val orderIndex = selectedGroups.indexOf(catName)
+                                    val checked = orderIndex >= 0
                                     val engine = parseBackend(edits.engineByGroup[catName])
                                     val badges = buildList {
                                         if (catName in edits.hiddenGroups) add(stringResource(R.string.bulk_edit_tag_hidden))
@@ -739,13 +838,10 @@ fun ChannelCategoryEditorScreen(
                                         subtitle = stringResource(R.string.channels_count, count.toString()),
                                         badge = badges.joinToString(" • ").ifEmpty { null },
                                         checked = checked,
+                                        orderNumber = if (checked) orderIndex + 1 else null,
                                         testTag = "bulk_category_row_$catName",
                                         onToggle = {
-                                            selectedGroups = if (checked) {
-                                                selectedGroups - catName
-                                            } else {
-                                                selectedGroups + catName
-                                            }
+                                            selectedGroups = SelectionPriority.toggleOrdered(selectedGroups, catName)
                                         }
                                     )
                                 }
@@ -824,6 +920,7 @@ private fun BulkSelectableRow(
     subtitle: String,
     badge: String?,
     checked: Boolean,
+    orderNumber: Int? = null,
     testTag: String,
     onToggle: () -> Unit
 ) {
@@ -859,6 +956,23 @@ private fun BulkSelectableRow(
                 tint = if (checked) ManageCyan else ManageTextSecondary,
                 modifier = Modifier.size(26.dp)
             )
+            if (orderNumber != null) {
+                Spacer(Modifier.width(6.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(ManageCyan)
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = orderNumber.toString(),
+                        color = ManageBgTop,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(

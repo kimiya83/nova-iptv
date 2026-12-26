@@ -6,33 +6,37 @@ import org.junit.Test
 class BulkReorderTest {
 
     @Test
-    fun moveUpPreservesRelativeOrder() {
+    fun moveUpPreservesSelectionOrder() {
         val list = listOf("a", "b", "c", "d", "e")
         assertEquals(
             listOf("a", "c", "d", "b", "e"),
-            reorderSelectedItems(list, setOf("c", "d"), BulkMoveDirection.UP)
+            reorderSelectedItems(list, listOf("c", "d"), BulkMoveDirection.UP)
+        )
+        assertEquals(
+            listOf("a", "d", "c", "b", "e"),
+            reorderSelectedItems(list, listOf("d", "c"), BulkMoveDirection.UP)
         )
     }
 
     @Test
-    fun moveDownPreservesRelativeOrder() {
+    fun moveDownPreservesSelectionOrder() {
         val list = listOf("a", "b", "c", "d", "e")
         assertEquals(
             listOf("a", "d", "b", "c", "e"),
-            reorderSelectedItems(list, setOf("b", "c"), BulkMoveDirection.DOWN)
+            reorderSelectedItems(list, listOf("b", "c"), BulkMoveDirection.DOWN)
         )
     }
 
     @Test
-    fun moveTopAndBottomGroupSelectedItems() {
+    fun moveTopAndBottomGroupSelectedItemsInCheckOrder() {
         val list = listOf("a", "b", "c", "d", "e")
         assertEquals(
-            listOf("b", "d", "a", "c", "e"),
-            reorderSelectedItems(list, setOf("b", "d"), BulkMoveDirection.TOP)
+            listOf("d", "b", "a", "c", "e"),
+            reorderSelectedItems(list, listOf("d", "b"), BulkMoveDirection.TOP)
         )
         assertEquals(
-            listOf("a", "c", "e", "b", "d"),
-            reorderSelectedItems(list, setOf("b", "d"), BulkMoveDirection.BOTTOM)
+            listOf("a", "c", "e", "d", "b"),
+            reorderSelectedItems(list, listOf("d", "b"), BulkMoveDirection.BOTTOM)
         )
     }
 }

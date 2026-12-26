@@ -372,4 +372,9 @@
     <string name="bulk_edit_tag_hidden">پنهان</string>
     <string name="bulk_edit_title">ویرایش کانال و دسته</string>
     <string name="bulk_edit_unchecked">انتخاب‌نشده</string>
+    <string name="bulk_edit_priority_hint">ترتیب تیک‌زدن اولویت را تعیین می‌کند: اولین تیک (۱) بالاترین اولویت است.</string>
+    <string name="engine_override_dialog_title">حفظ موتور اختصاصی کانال‌ها؟</string>
+    <string name="engine_override_dialog_message">%1$d کانال در دسته‌های انتخاب‌شده موتور پخش اختصاصی دارند. می‌خواهید تنظیم اختصاصی آن‌ها حفظ شود یا همه به %2$s تغییر کنند؟</string>
+    <string name="engine_override_keep">حفظ موتور اختصاصی کانال‌ها</string>
+    <string name="engine_override_replace">تغییر همه به موتور جدید</string>
 </resources>

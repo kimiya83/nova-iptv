@@ -372,4 +372,9 @@
     <string name="bulk_edit_tag_hidden">Hidden</string>
     <string name="bulk_edit_title">Edit Channels &amp; Categories</string>
     <string name="bulk_edit_unchecked">Not selected</string>
+    <string name="bulk_edit_priority_hint">Check order sets priority: first checked (1) is highest.</string>
+    <string name="engine_override_dialog_title">Keep custom channel engines?</string>
+    <string name="engine_override_dialog_message">%1$d channel(s) in the selected categories already have their own custom playback engine. Choose whether to keep them or switch all channels to %2$s.</string>
+    <string name="engine_override_keep">Keep custom channel engines</string>
+    <string name="engine_override_replace">Replace all with new engine</string>
 </resources>

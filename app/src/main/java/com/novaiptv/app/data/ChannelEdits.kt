@@ -60,16 +60,28 @@ data class PlaylistEdits(
         return reorder(visible.sortedBy { rank[it.group] ?: Int.MAX_VALUE })
     }
 
-    /** کانال‌های مرتب‌شده فقط جای همدیگر را می‌گیرند؛ بقیه جابه‌جا نمی‌شوند. */
+    /**
+     * کانال‌های دارای ترتیب شخصی همیشه بالاتر از کانال‌های بدون ترتیب (مثلاً موارد جدید پس از Refresh)
+     * و دقیقاً بر اساس ترتیب ذخیره‌شده قرار می‌گیرند. هیچ کانالی حذف یا تکراری نمی‌شود.
+     */
     private fun reorder(list: List<Channel>): List<Channel> {
         if (channelOrder.isEmpty()) return list
         val result = ArrayList(list)
         for ((group, urls) in channelOrder) {
             val rank = HashMap<String, Int>()
-            urls.forEachIndexed { index, url -> rank[url] = index }
-            val slots = list.indices.filter { list[it].group == group && list[it].url in rank }
-            val sorted = slots.map { list[it] }.sortedBy { rank[it.url] }
-            slots.forEachIndexed { i, slot -> result[slot] = sorted[i] }
+            urls.forEachIndexed { index, url ->
+                if (url !in rank) rank[url] = index
+            }
+            val groupSlots = list.indices.filter { result[it].group == group }
+            if (groupSlots.size < 2) continue
+            val groupChannels = groupSlots.map { result[it] }
+            val ordered = groupChannels
+                .filter { it.url in rank }
+                .sortedBy { rank[it.url] }
+            if (ordered.isEmpty()) continue
+            val unordered = groupChannels.filter { it.url !in rank }
+            val merged = ordered + unordered
+            groupSlots.forEachIndexed { i, slot -> result[slot] = merged[i] }
         }
         return result
     }

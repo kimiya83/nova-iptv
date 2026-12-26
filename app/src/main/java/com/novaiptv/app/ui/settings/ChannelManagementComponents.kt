@@ -87,8 +87,8 @@ internal data class UndoState(
 )
 
 internal class EditorAction(
-    val label: (Set<String>) -> String,
-    val run: (Set<String>) -> Unit,
+    val label: (List<String>) -> String,
+    val run: (List<String>) -> Unit,
 )
 
 internal class DialogOption(
@@ -239,7 +239,7 @@ internal fun ChannelEditor(
     tagFor: (Channel) -> String?,
     actions: List<EditorAction>,
 ) {
-    var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var selected by remember { mutableStateOf<List<String>>(emptyList()) }
 
     ListScreen(
         title = title,
@@ -250,15 +250,18 @@ internal fun ChannelEditor(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             ActionButton(label = "انتخاب همه", enabled = channels.isNotEmpty()) {
-                selected = channels.mapTo(HashSet()) { it.url }
+                selected = com.novaiptv.app.data.SelectionPriority.selectAllPreservingOrder(
+                    current = selected,
+                    allKeys = channels.map { it.url }
+                )
             }
             ActionButton(label = "پاک کردن انتخاب", enabled = selected.isNotEmpty()) {
-                selected = emptySet()
+                selected = emptyList()
             }
             for (action in actions) {
                 ActionButton(label = action.label(selected), enabled = selected.isNotEmpty()) {
                     action.run(selected)
-                    selected = emptySet()
+                    selected = emptyList()
                 }
             }
         }
@@ -267,14 +270,19 @@ internal fun ChannelEditor(
             Text("موردی برای نمایش نیست.", color = ManageTextSecondary, fontSize = 18.sp, modifier = Modifier.weight(1f))
         } else {
             PagedColumn(items = channels, modifier = Modifier.weight(1f)) { _, channel, rowModifier ->
-                val checked = channel.url in selected
+                val orderIndex = selected.indexOf(channel.url)
+                val checked = orderIndex >= 0
                 ListRow(
                     label = channel.name,
                     tag = tagFor(channel),
                     checked = checked,
+                    orderNumber = if (checked) orderIndex + 1 else null,
                     modifier = rowModifier,
                     onClick = {
-                        selected = if (checked) selected - channel.url else selected + channel.url
+                        selected = com.novaiptv.app.data.SelectionPriority.toggleOrdered(
+                            current = selected,
+                            key = channel.url
+                        )
                     },
                 )
             }
@@ -354,6 +362,7 @@ internal fun ListRow(
     tag: String? = null,
     trailing: String? = null,
     checked: Boolean? = null,
+    orderNumber: Int? = null,
     onClick: () -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -377,6 +386,23 @@ internal fun ListRow(
                 tint = if (checked) ManageCyan else ManageTextSecondary,
                 modifier = Modifier.size(28.dp),
             )
+            if (orderNumber != null) {
+                Spacer(Modifier.width(6.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(ManageCyan)
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = orderNumber.toString(),
+                        color = ManageBgTop,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
             Spacer(Modifier.width(14.dp))
         }
         Text(

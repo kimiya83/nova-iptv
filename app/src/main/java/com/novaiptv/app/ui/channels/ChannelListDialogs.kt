@@ -130,6 +130,7 @@ internal fun GroupEngineMenuDialog(
     NovaChoiceDialog(
         title = "موتور پخش «$engineGroup»",
         options = engineOptions(currentEngine) { picked ->
+            // اولویت: تنظیم اختصاصی هر کانال (engineByUrl) دست‌نخورده می‌ماند.
             editsStore.update(editPlaylistId) { current ->
                 val map = current.engineByGroup.toMutableMap()
                 if (picked == null) map.remove(engineGroup) else map[engineGroup] = picked.name

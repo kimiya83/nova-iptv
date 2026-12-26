@@ -26,6 +26,7 @@ import com.novaiptv.app.data.Channel
 import com.novaiptv.app.data.ChannelRepository
 import com.novaiptv.app.data.ChannelEditsStore
 import com.novaiptv.app.data.PlaylistEdits
+import com.novaiptv.app.data.SelectionPriority
 import com.novaiptv.app.data.playlist.PlaylistRepository
 import com.novaiptv.app.player.PlayerBackend
 import com.novaiptv.app.ui.components.NovaChoiceDialog
@@ -81,10 +82,11 @@ fun ChannelManagementScreen(
     var undo by remember { mutableStateOf<UndoState?>(null) }
     var categoryMenu by remember { mutableStateOf<CategoryRow?>(null) }
     var movingCategory by remember { mutableStateOf<String?>(null) }
-    var movePick by remember { mutableStateOf<Set<String>?>(null) }
-    var newCategoryFor by remember { mutableStateOf<Set<String>?>(null) }
-    var enginePickUrls by remember { mutableStateOf<Set<String>?>(null) }
+    var movePick by remember { mutableStateOf<List<String>?>(null) }
+    var newCategoryFor by remember { mutableStateOf<List<String>?>(null) }
+    var enginePickUrls by remember { mutableStateOf<List<String>?>(null) }
     var enginePickGroup by remember { mutableStateOf<String?>(null) }
+    var pendingCategoryEngine by remember { mutableStateOf<Pair<String, PlayerBackend?>?>(null) }
 
     val changes by store.changes.collectAsState()
     val edits = remember(changes, playlistId) {
@@ -146,13 +148,36 @@ fun ChannelManagementScreen(
         mutate("ترتیب دسته‌ها تغییر کرد") { it.copy(groupOrder = names) }
     }
 
-    fun moveChannels(urls: Set<String>, target: String) {
-        mutate("${urls.size} کانال به «$target» منتقل شد") { current ->
+    fun moveChannels(urls: List<String>, target: String) {
+        val cleanTarget = target.trim()
+        val orderedUnique = urls.distinct()
+        if (cleanTarget.isEmpty() || orderedUnique.isEmpty()) return
+        val allRaw = raw.orEmpty()
+        mutate("${orderedUnique.size} کانال به «$cleanTarget» منتقل شد") { current ->
             val newMoved = current.movedTo.toMutableMap()
-            for (url in urls) {
-                if (rawByUrl[url]?.group == target) newMoved.remove(url) else newMoved[url] = target
+            for (url in orderedUnique) {
+                if (rawByUrl[url]?.group == cleanTarget) newMoved.remove(url) else newMoved[url] = cleanTarget
             }
-            current.copy(movedTo = newMoved)
+            val visibleInTarget = allRaw.filter {
+                it.url !in current.deletedUrls && current.effectiveGroup(it) == cleanTarget
+            }
+            val targetOrder = current.channelOrder[cleanTarget]
+            val existingTargetUrls = if (targetOrder.isNullOrEmpty()) {
+                visibleInTarget.map { it.url }
+            } else {
+                val rank = HashMap<String, Int>()
+                targetOrder.forEachIndexed { idx, url -> if (url !in rank) rank[url] = idx }
+                val ordered = visibleInTarget.filter { it.url in rank }.sortedBy { rank[it.url] }
+                val unordered = visibleInTarget.filter { it.url !in rank }
+                (ordered + unordered).map { it.url }
+            }
+            val orderMap = current.channelOrder.toMutableMap()
+            orderMap[cleanTarget] = SelectionPriority.mergeIntoDestination(
+                existingTargetUrls = existingTargetUrls,
+                movedUrlsInSelectionOrder = orderedUnique,
+                placeAtTop = true
+            )
+            current.copy(movedTo = newMoved, channelOrder = orderMap)
         }
     }
 
@@ -214,8 +239,16 @@ fun ChannelManagementScreen(
                     ManageView.CHANNELS -> {
                         val category = openCategory.orEmpty()
                         val channels = remember(state.channels, edits, category) {
-                            state.channels.filter {
+                            val visible = state.channels.filter {
                                 it.url !in edits.deletedUrls && edits.effectiveGroup(it) == category
+                            }
+                            val order = edits.channelOrder[category]
+                            if (order.isNullOrEmpty()) visible else {
+                                val rank = HashMap<String, Int>()
+                                order.forEachIndexed { idx, url -> if (url !in rank) rank[url] = idx }
+                                val ordered = visible.filter { it.url in rank }.sortedBy { rank[it.url] }
+                                val unordered = visible.filter { it.url !in rank }
+                                ordered + unordered
                             }
                         }
                         ChannelEditor(
@@ -258,11 +291,14 @@ fun ChannelManagementScreen(
                                     run = { sel ->
                                         val pid = playlistId
                                         if (pid != null) {
-                                            val picked = channels.filter { it.url in sel }.map {
-                                                it.copy(
-                                                    name = edits.renamed[it.url] ?: it.name,
-                                                    group = edits.effectiveGroup(it)
-                                                )
+                                            val byUrl = channels.associateBy { it.url }
+                                            val picked = sel.distinct().mapNotNull { url ->
+                                                byUrl[url]?.let {
+                                                    it.copy(
+                                                        name = edits.renamed[it.url] ?: it.name,
+                                                        group = edits.effectiveGroup(it)
+                                                    )
+                                                }
                                             }
                                             scope.launch {
                                                 val count = userDataRepository.addFavorites(pid, picked)
@@ -420,20 +456,66 @@ fun ChannelManagementScreen(
         )
     }
 
-    // انتخاب موتور پخش برای یک دسته
+    // انتخاب موتور پخش برای یک دسته (با تأیید در صورت وجود تنظیم اختصاصی روی کانال‌ها)
     val engineGroup = enginePickGroup
     if (engineGroup != null) {
         NovaChoiceDialog(
             title = "موتور پخش «$engineGroup»",
             options = engineOptions(parseBackend(edits.engineByGroup[engineGroup])) { picked ->
                 val text = if (picked == null) "موتور دسته به پیش‌فرض برگشت" else "موتور دسته: ${engineLabel(picked)}"
-                mutate(text) { current ->
-                    val map = current.engineByGroup.toMutableMap()
-                    if (picked == null) map.remove(engineGroup) else map[engineGroup] = picked.name
-                    current.copy(engineByGroup = map)
+                val overrideCount = SelectionPriority.countChannelEngineOverrides(listOf(engineGroup), raw.orEmpty(), edits)
+                if (overrideCount > 0) {
+                    pendingCategoryEngine = engineGroup to picked
+                } else {
+                    mutate(text) { current ->
+                        SelectionPriority.applyCategoryEngine(
+                            edits = current,
+                            groups = listOf(engineGroup),
+                            allChannels = raw.orEmpty(),
+                            picked = picked,
+                            overwriteChannelOverrides = false
+                        )
+                    }
                 }
             },
             onDismiss = { enginePickGroup = null },
+        )
+    }
+
+    val pendingCatEngine = pendingCategoryEngine
+    if (pendingCatEngine != null) {
+        val (groupName, picked) = pendingCatEngine
+        val overrideCount = SelectionPriority.countChannelEngineOverrides(listOf(groupName), raw.orEmpty(), edits)
+        val engineName = if (picked == null) "پیش‌فرض" else engineLabel(picked)
+        val text = if (picked == null) "موتور دسته به پیش‌فرض برگشت" else "موتور دسته: $engineName"
+        CategoryEngineOverwriteDialog(
+            overrideCount = overrideCount,
+            engineName = engineName,
+            onKeepChannelOverrides = {
+                mutate(text) { current ->
+                    SelectionPriority.applyCategoryEngine(
+                        edits = current,
+                        groups = listOf(groupName),
+                        allChannels = raw.orEmpty(),
+                        picked = picked,
+                        overwriteChannelOverrides = false
+                    )
+                }
+                pendingCategoryEngine = null
+            },
+            onOverwriteAll = {
+                mutate(text) { current ->
+                    SelectionPriority.applyCategoryEngine(
+                        edits = current,
+                        groups = listOf(groupName),
+                        allChannels = raw.orEmpty(),
+                        picked = picked,
+                        overwriteChannelOverrides = true
+                    )
+                }
+                pendingCategoryEngine = null
+            },
+            onDismiss = { pendingCategoryEngine = null }
         )
     }
 }

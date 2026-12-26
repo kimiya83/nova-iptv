@@ -41,57 +41,90 @@ import androidx.compose.ui.unit.sp
 import com.novaiptv.app.R
 import com.novaiptv.app.ui.components.novaFocusSurface
 
+import com.novaiptv.app.data.PriorityMoveDirection
+import com.novaiptv.app.data.SelectionPriority
+
 /** جهت جابه‌جایی موارد انتخاب‌شده در لیست */
 internal enum class BulkMoveDirection {
     UP,
     DOWN,
     TOP,
-    BOTTOM
+    BOTTOM;
+
+    fun toPriorityDirection(): PriorityMoveDirection = when (this) {
+        UP -> PriorityMoveDirection.UP
+        DOWN -> PriorityMoveDirection.DOWN
+        TOP -> PriorityMoveDirection.TOP
+        BOTTOM -> PriorityMoveDirection.BOTTOM
+    }
 }
 
 /**
- * جابه‌جایی گروهی موارد انتخاب‌شده با حفظ ترتیب نسبی آن‌ها.
+ * جابه‌جایی گروهی موارد انتخاب‌شده با حفظ دقیق ترتیب زمان تیک‌زدن کاربر.
  * خروجی یک لیست جدید از کلیدها (URL کانال‌ها یا نام دسته‌ها) است.
  */
 internal fun reorderSelectedItems(
     allKeys: List<String>,
-    selectedKeys: Set<String>,
+    selectedOrderedKeys: List<String>,
     direction: BulkMoveDirection
-): List<String> {
-    if (allKeys.size < 2 || selectedKeys.isEmpty()) return allKeys
-    val result = allKeys.toMutableList()
-    when (direction) {
-        BulkMoveDirection.TOP -> {
-            val picked = result.filter { it in selectedKeys }
-            val rest = result.filterNot { it in selectedKeys }
-            return picked + rest
-        }
-        BulkMoveDirection.BOTTOM -> {
-            val picked = result.filter { it in selectedKeys }
-            val rest = result.filterNot { it in selectedKeys }
-            return rest + picked
-        }
-        BulkMoveDirection.UP -> {
-            for (i in 1 until result.size) {
-                if (result[i] in selectedKeys && result[i - 1] !in selectedKeys) {
-                    val tmp = result[i - 1]
-                    result[i - 1] = result[i]
-                    result[i] = tmp
-                }
+): List<String> = SelectionPriority.reorderBySelectionOrder(
+    allKeys = allKeys,
+    selectedOrderedKeys = selectedOrderedKeys,
+    direction = direction.toPriorityDirection()
+)
+
+@Composable
+internal fun CategoryEngineOverwriteDialog(
+    overrideCount: Int,
+    engineName: String,
+    onKeepChannelOverrides: () -> Unit,
+    onOverwriteAll: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = ManageBgBottom,
+        titleContentColor = Color.White,
+        textContentColor = ManageTextSecondary,
+        title = {
+            Text(
+                text = stringResource(R.string.engine_override_dialog_title),
+                fontWeight = FontWeight.Bold,
+                fontSize = 19.sp
+            )
+        },
+        text = {
+            Text(
+                text = stringResource(R.string.engine_override_dialog_message, overrideCount, engineName),
+                fontSize = 14.sp,
+                lineHeight = 20.sp
+            )
+        },
+        confirmButton = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                MoveDialogRow(
+                    icon = Icons.Filled.Folder,
+                    label = stringResource(R.string.engine_override_keep),
+                    testTag = "engine_override_keep_button",
+                    onClick = onKeepChannelOverrides
+                )
+                MoveDialogRow(
+                    icon = Icons.Filled.Add,
+                    label = stringResource(R.string.engine_override_replace),
+                    testTag = "engine_override_replace_button",
+                    onClick = onOverwriteAll
+                )
             }
-            return result
-        }
-        BulkMoveDirection.DOWN -> {
-            for (i in result.lastIndex - 1 downTo 0) {
-                if (result[i] in selectedKeys && result[i + 1] !in selectedKeys) {
-                    val tmp = result[i + 1]
-                    result[i + 1] = result[i]
-                    result[i] = tmp
-                }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
+                Text(stringResource(R.string.action_cancel), color = ManageCyan)
             }
-            return result
         }
-    }
+    )
 }
 
 @Composable
